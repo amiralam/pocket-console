@@ -4,72 +4,83 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Orb Smash Controller</title>
+<title>Motion Controller</title>
 <style>
-  :root { --c: #4dabff; --bg: #0b0e2a; --fg: #f3f4ff; --dim: #8b90c0; }
+  :root { --c: #4dabff; --bg: #0b0e2a; --fg: #f3f4ff; --dim: #8b90c0; --panel: #141842; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.4 -apple-system, system-ui, sans-serif; overflow: hidden; touch-action: none; }
   .screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
   .hidden { display: none !important; }
-  h1 { margin: 24px 0 4px; font-size: 34px; letter-spacing: 2px; }
+  h1 { margin: 24px 0 4px; font-size: 32px; letter-spacing: 1px; }
   p { color: var(--dim); margin: 6px 0; }
-  input { width: 100%; padding: 14px; font-size: 18px; border-radius: 12px; border: 2px solid #2a2f66; background: #141842; color: var(--fg); margin-top: 18px; -webkit-user-select: text; user-select: text; }
+  input { width: 100%; padding: 14px; font-size: 18px; border-radius: 12px; border: 2px solid #2a2f66; background: var(--panel); color: var(--fg); margin-top: 18px; -webkit-user-select: text; user-select: text; }
   button { font: inherit; border: 0; border-radius: 18px; color: #0b0e2a; background: var(--c); font-weight: 700; }
   #startBtn { margin-top: auto; padding: 22px; font-size: 22px; }
-  .hold { margin: 18px 0; padding: 14px; border-radius: 12px; background: #141842; color: var(--dim); font-size: 15px; }
-  #ctrl { align-items: stretch; gap: 14px; }
+  #ctrl { gap: 12px; }
   #top { display: flex; align-items: center; gap: 10px; }
   #dot { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: 0 0 14px var(--c); }
   #pname { font-weight: 700; font-size: 20px; }
   #score { margin-left: auto; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  #pad { flex: 1; border-radius: 28px; border: 3px solid var(--c); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden; }
-  #pad .big { font-size: 26px; font-weight: 800; }
-  #pad .small { color: var(--dim); font-size: 14px; margin-top: 6px; padding: 0 16px; }
+  #pad { flex: 1; border-radius: 28px; border: 3px solid var(--c); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden; padding: 16px; }
+  #title { font-size: 26px; font-weight: 800; }
+  #hint { color: var(--dim); font-size: 15px; margin-top: 8px; }
+  #tapHint { color: var(--dim); font-size: 13px; margin-top: 10px; }
   #flash { position: absolute; inset: 0; background: var(--c); opacity: 0; pointer-events: none; transition: opacity .35s; }
   #feedback { font-size: 44px; font-weight: 900; min-height: 56px; }
-  #recenter { padding: 18px; font-size: 18px; }
-  #status { font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--dim); background: #141842; border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; }
+  #buttons { display: flex; gap: 12px; }
+  #buttons button { flex: 1; padding: 26px 10px; font-size: 22px; border-radius: 22px; }
+  #buttons button.down { filter: brightness(1.4); transform: scale(0.97); }
+  #recenter { padding: 16px; font-size: 17px; background: var(--panel); color: var(--fg); border: 2px solid var(--c); }
+  #status { font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--dim); background: var(--panel); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; }
   .ok { color: #3ddc97; } .bad { color: #ff4d6d; }
 </style>
 </head>
 <body>
 
 <section id="setup" class="screen">
-  <h1>ORB SMASH</h1>
-  <p>Your iPhone is the controller.</p>
+  <h1>Motion Controller</h1>
+  <p>Your iPhone becomes the controller for the game on the laptop.</p>
   <input id="name" maxlength="12" placeholder="Your name" autocomplete="off">
-  <div class="hold">Hold the phone like a TV remote: screen up, top edge pointing at the laptop. Aim by pointing. Flick your wrist to swing.</div>
   <p id="setupErr" class="bad"></p>
   <button id="startBtn">Start controller</button>
 </section>
 
 <section id="ctrl" class="screen hidden">
-  <div id="top"><div id="dot"></div><div id="pname"></div><div id="score">0</div></div>
+  <div id="top"><div id="dot"></div><div id="pname"></div><div id="score"></div></div>
   <div id="pad">
     <div id="flash"></div>
     <div id="feedback"></div>
-    <div class="big">Point &amp; swing</div>
-    <div class="small">No motion? Tap here to swing.</div>
+    <div id="title">Connecting...</div>
+    <div id="hint"></div>
+    <div id="tapHint" class="hidden">No motion? Tap here to swing.</div>
   </div>
-  <button id="recenter">Re-center aim (point at screen middle)</button>
+  <div id="buttons"></div>
+  <button id="recenter" class="hidden">Re-center (point at the middle of the screen)</button>
   <div id="status">starting...</div>
 </section>
 
 <script>
 (() => {
+  // Generic controller. It never navigates away (that would cost a new motion-permission tap).
+  // The game screen sends a `config` message that decides which inputs are streamed and which buttons show.
   const $ = id => document.getElementById(id);
-  const RANGE_X = 28;   // degrees of turn from center to screen edge
-  const RANGE_Y = 20;   // degrees of tilt from center to screen edge
-  const SWING_COOLDOWN = 380;
+  const DEFAULTS = {
+    pointer: { rangeX: 28, rangeY: 20 },      // degrees from center to screen edge
+    swing: { acc: 14, rot: 480, cooldown: 380 }, // m/s² and °/s that count as a swing
+    tilt: { range: 30 },                       // degrees of tilt for full deflection
+  };
 
   let pid = null;
-  try { pid = localStorage.getItem('orb-pid'); } catch {}
-  if (!pid) { pid = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem('orb-pid', pid); } catch {} }
-  try { $('name').value = localStorage.getItem('orb-name') || ''; } catch {}
+  try { pid = localStorage.getItem('mc-pid'); } catch {}
+  if (!pid) { pid = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem('mc-pid', pid); } catch {} }
+  try { $('name').value = localStorage.getItem('mc-name') || ''; } catch {}
 
-  const st = { perm: '-', conn: 'connecting', mode: 'ws', alpha: null, beta: null, swings: 0, motionEvents: 0, peak: 0 };
-  let ws = null, httpQueue = [], httpTimer = null, myName = 'Player';
-  let calib = null, lastAim = null, lastSwing = 0, score = 0;
+  const st = { perm: '-', conn: 'connecting', mode: 'ws', alpha: null, beta: null, gamma: null, swings: 0, motionEvents: 0, peak: 0 };
+  let cfg = { v: -1, inputs: [], buttons: [] };
+  let ws = null, httpQueue = [], myName = 'Player';
+  let calib = null, lastAim = null, lastTilt = null, lastSwing = 0, lastMotion = null;
+  const has = k => (cfg.inputs || []).includes(k);
+  const opt = k => ({ ...DEFAULTS[k], ...(cfg[k] || {}) });
 
   // ---------- transport: secure WebSocket, falling back to HTTP polling ----------
   function connectWS() {
@@ -95,54 +106,93 @@
     const tick = async () => {
       const msgs = httpQueue.splice(0);
       try {
-        const r = await fetch('/api/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, name: myName, msgs }) });
-        if (r.status === 409) { st.conn = 'game full'; }
-        else { const d = await r.json(); st.conn = 'connected'; onServer({ t: 'welcome', id: d.id, color: d.color }); (d.out || []).forEach(onServer); }
+        const r = await fetch('/api/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, name: myName, cv: cfg.v, msgs }) });
+        if (r.status === 409) st.conn = 'game full';
+        else {
+          const d = await r.json(); st.conn = 'connected';
+          onServer({ t: 'welcome', id: d.id, color: d.color });
+          if (d.config) onServer({ t: 'config', config: d.config });
+          (d.out || []).forEach(onServer);
+        }
       } catch { st.conn = 'offline'; }
-      httpTimer = setTimeout(tick, 33);
+      setTimeout(tick, 33);
     };
     tick();
   }
+  // Continuous streams (aim, tilt, motion) keep only the latest value in the HTTP queue.
+  const STREAMS = new Set(['aim', 'tilt', 'motion']);
   function send(m) {
     if (st.mode === 'ws') { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
     else {
-      if (m.t === 'aim') httpQueue = httpQueue.filter(q => q.t !== 'aim'); // only latest aim matters
+      if (STREAMS.has(m.t)) httpQueue = httpQueue.filter(q => q.t !== m.t);
       httpQueue.push(m);
     }
   }
 
+  // ---------- messages from the game ----------
   function onServer(m) {
-    if (m.t === 'welcome') { document.documentElement.style.setProperty('--c', m.color); }
-    else if (m.t === 'full') { st.conn = 'game full (4 players max)'; }
-    else if (m.t === 'hit') { score = m.score; $('score').textContent = score; feedback(m.points > 0 ? '+' + m.points : String(m.points), m.points > 0); }
-    else if (m.t === 'miss') { feedback('miss', false, true); }
-    else if (m.t === 'score') { score = m.score; $('score').textContent = score; }
+    if (m.t === 'welcome') document.documentElement.style.setProperty('--c', m.color);
+    else if (m.t === 'full') st.conn = 'game full (4 players max)';
+    else if (m.t === 'config') applyConfig(m.config);
+    else if (m.t === 'feedback') feedback(m);
+    else if (m.t === 'score') $('score').textContent = m.score ?? '';
   }
-  function feedback(text, good, quiet) {
+
+  function applyConfig(c) {
+    if (!c || c.v === cfg.v) return;
+    cfg = { inputs: [], buttons: [], ...c };
+    $('title').textContent = cfg.title || '';
+    $('hint').textContent = cfg.hint || '';
+    $('score').textContent = '';
+    $('tapHint').classList.toggle('hidden', !has('swing'));
+    $('recenter').classList.toggle('hidden', !(has('pointer') || has('tilt')));
+    const box = $('buttons'); box.innerHTML = '';
+    for (const b of cfg.buttons || []) {
+      const el = document.createElement('button');
+      el.textContent = b.label || b.id;
+      if (b.color) el.style.background = b.color;
+      const down = e => { e.preventDefault(); if (el.classList.contains('down')) return; el.classList.add('down'); send({ t: 'button', button: b.id, down: true }); };
+      const up = e => { e.preventDefault(); if (!el.classList.contains('down')) return; el.classList.remove('down'); send({ t: 'button', button: b.id, down: false }); };
+      el.addEventListener('touchstart', down, { passive: false });
+      el.addEventListener('touchend', up, { passive: false });
+      el.addEventListener('touchcancel', up, { passive: false });
+      el.addEventListener('mousedown', down); el.addEventListener('mouseup', up);
+      box.appendChild(el);
+    }
+    calib = null; // re-center on the next sensor reading for the new game
+  }
+
+  function feedback({ text = '', tone = 'good' }) {
+    const good = tone === 'good', quiet = tone === 'info';
     $('feedback').textContent = text;
     $('feedback').style.color = good ? 'var(--c)' : (quiet ? 'var(--dim)' : '#ff4d6d');
     if (!quiet) { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = good ? .45 : .25; requestAnimationFrame(() => { f.style.transition = 'opacity .35s'; f.style.opacity = 0; }); }
-    if (navigator.vibrate) navigator.vibrate(good ? 30 : 80); // Android only; iOS ignores
+    if (navigator.vibrate && !quiet) navigator.vibrate(good ? 30 : 80); // Android only; iOS ignores
     clearTimeout(feedback.t); feedback.t = setTimeout(() => { $('feedback').textContent = ''; }, 700);
   }
 
   // ---------- sensors ----------
   const wrap = d => ((d + 540) % 360) - 180;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const aimHistory = [];
 
   function onOrient(e) {
     if (e.alpha == null || e.beta == null) return;
-    st.alpha = e.alpha; st.beta = e.beta;
-    if (!calib) calib = { alpha: e.alpha, beta: e.beta };
-    const x = clamp(-wrap(e.alpha - calib.alpha) / RANGE_X, -1.3, 1.3);
-    const y = clamp(-(e.beta - calib.beta) / RANGE_Y, -1.3, 1.3);
+    st.alpha = e.alpha; st.beta = e.beta; st.gamma = e.gamma;
+    if (!calib) calib = { alpha: e.alpha, beta: e.beta, gamma: e.gamma || 0 };
+    const p = opt('pointer');
+    const x = clamp(-wrap(e.alpha - calib.alpha) / p.rangeX, -1.3, 1.3);
+    const y = clamp(-(e.beta - calib.beta) / p.rangeY, -1.3, 1.3);
     lastAim = { x, y };
     const t = performance.now();
     aimHistory.push({ t, x, y });
     while (aimHistory.length && t - aimHistory[0].t > 400) aimHistory.shift();
+    // Tilt: phone held flat like a tray. Right edge down = +x (rolls right).
+    // Top edge up = +y (rolls toward you = down the screen); top edge down = -y (up the screen).
+    const r = opt('tilt').range;
+    lastTilt = { x: clamp(((e.gamma || 0) - calib.gamma) / r, -1, 1), y: clamp((e.beta - calib.beta) / r, -1, 1) };
   }
   // Aim from ~150 ms ago: the wrist flick itself rotates the phone, so the current aim is off target.
-  const aimHistory = [];
   function aimBeforeFlick() {
     const target = performance.now() - 150;
     let best = null;
@@ -152,28 +202,34 @@
   }
   function onMotion(e) {
     st.motionEvents++;
-    const a = e.acceleration;
+    const a = e.acceleration, g = e.accelerationIncludingGravity, r = e.rotationRate;
     let acc = 0;
     if (a && a.x != null) acc = Math.hypot(a.x, a.y, a.z);
-    else if (e.accelerationIncludingGravity) { const g = e.accelerationIncludingGravity; acc = Math.abs(Math.hypot(g.x, g.y, g.z) - 9.81); }
-    const r = e.rotationRate;
+    else if (g) acc = Math.abs(Math.hypot(g.x, g.y, g.z) - 9.81);
     const rot = r ? Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0) : 0;
-    const strength = Math.max(acc / 14, rot / 480);
+    lastMotion = {
+      ax: +(a?.x ?? 0).toFixed(2), ay: +(a?.y ?? 0).toFixed(2), az: +(a?.z ?? 0).toFixed(2),
+      ra: +(r?.alpha ?? 0).toFixed(1), rb: +(r?.beta ?? 0).toFixed(1), rg: +(r?.gamma ?? 0).toFixed(1),
+    };
+    if (!has('swing')) return;
+    const s = opt('swing');
+    const strength = Math.max(acc / s.acc, rot / s.rot);
     st.peak = Math.max(st.peak * 0.97, strength);
     const now = performance.now();
-    if (strength > 1 && now - lastSwing > SWING_COOLDOWN) {
+    if (strength > 1 && now - lastSwing > s.cooldown) {
       lastSwing = now; st.swings++;
-      send({ t: 'swing', power: +strength.toFixed(2), ...aimBeforeFlick() });
+      send({ t: 'swing', power: +strength.toFixed(2), ...(has('pointer') ? aimBeforeFlick() : {}) });
     }
   }
 
-  // Send aim at ~40 Hz, only when it changed.
-  let sentAim = null;
+  // Stream continuous inputs at ~40 Hz, only the ones the current game asked for, only when changed.
+  const lastSent = {};
+  const changed = (k, v, eps) => { const o = lastSent[k]; if (o && Object.keys(v).every(q => Math.abs(o[q] - v[q]) < eps)) return false; lastSent[k] = v; return true; };
   setInterval(() => {
-    if (!lastAim) return;
-    if (performance.now() - lastSwing < 300) return; // hold the cursor still during the follow-through
-    if (sentAim && Math.abs(sentAim.x - lastAim.x) < 0.002 && Math.abs(sentAim.y - lastAim.y) < 0.002) return;
-    sentAim = lastAim; send({ t: 'aim', x: +lastAim.x.toFixed(4), y: +lastAim.y.toFixed(4) });
+    const swingHold = performance.now() - lastSwing < 300; // hold the cursor still during the follow-through
+    if (has('pointer') && lastAim && !swingHold && changed('aim', lastAim, 0.002)) send({ t: 'aim', x: +lastAim.x.toFixed(4), y: +lastAim.y.toFixed(4) });
+    if (has('tilt') && lastTilt && changed('tilt', lastTilt, 0.003)) send({ t: 'tilt', x: +lastTilt.x.toFixed(4), y: +lastTilt.y.toFixed(4) });
+    if (has('motion') && lastMotion) send({ t: 'motion', ...lastMotion });
   }, 25);
 
   // Status panel, so a failure is visible on the phone.
@@ -181,21 +237,19 @@
     const cls = s => (/connected/.test(s) && !/re/.test(s) ? 'ok' : 'bad');
     $('status').innerHTML =
       `sensors: <span class="${st.perm === 'granted' ? 'ok' : 'bad'}">${st.perm}</span>   link: <span class="${cls(st.conn)}">${st.conn}</span> (${st.mode})\n` +
-      `aim: ${st.alpha == null ? 'no data' : `turn ${st.alpha.toFixed(0)}°  tilt ${st.beta.toFixed(0)}°`}   swings: ${st.swings}\n` +
-      `motion events: ${st.motionEvents}   swing meter: ${'#'.repeat(Math.min(10, Math.round(st.peak * 5)))}`;
+      `game: ${cfg.game || 'menu'}   inputs: ${(cfg.inputs || []).join(', ') || 'none'}\n` +
+      `orientation: ${st.alpha == null ? 'no data' : `${st.alpha.toFixed(0)}° / ${st.beta.toFixed(0)}° / ${(st.gamma || 0).toFixed(0)}°`}   motion events: ${st.motionEvents}` +
+      (has('swing') ? `\nswings: ${st.swings}   meter: ${'#'.repeat(Math.min(10, Math.round(st.peak * 5)))}` : '');
   }, 150);
 
   // ---------- wake lock ----------
-  let wakeLock = null;
-  async function keepAwake() {
-    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
-  }
+  async function keepAwake() { try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch {} }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 
   // ---------- start (permission must be requested inside this tap) ----------
   $('startBtn').addEventListener('click', async () => {
     myName = ($('name').value.trim() || 'Player').slice(0, 12);
-    try { localStorage.setItem('orb-name', myName); } catch {}
+    try { localStorage.setItem('mc-name', myName); } catch {}
     $('setupErr').textContent = '';
     try {
       const reqs = [];
@@ -207,8 +261,8 @@
       st.perm = 'error';
       $('setupErr').textContent = window.isSecureContext ? 'Motion permission failed: ' + err.message : 'This page must be opened over https:// for motion sensors.';
     }
-    if (st.perm === 'denied') $('setupErr').textContent = 'Motion access denied. Close the tab, reopen it and tap Allow. You can still tap to swing.';
-    if (st.perm === '-') st.perm = 'granted'; // browsers without a permission prompt
+    if (st.perm === 'denied') $('setupErr').textContent = 'Motion access denied. Close the tab, reopen it and tap Allow.';
+    if (st.perm === '-') st.perm = 'granted'; // browsers without a permission prompt (Android)
     window.addEventListener('deviceorientation', onOrient);
     window.addEventListener('devicemotion', onMotion);
     keepAwake();
@@ -219,14 +273,15 @@
   });
 
   $('recenter').addEventListener('click', () => {
-    if (st.alpha != null) calib = { alpha: st.alpha, beta: st.beta };
+    if (st.alpha != null) calib = { alpha: st.alpha, beta: st.beta, gamma: st.gamma || 0 };
     send({ t: 'recenter' });
-    feedback('centered', true, true);
+    feedback({ text: 'centered', tone: 'info' });
   });
   $('pad').addEventListener('touchstart', e => {
+    if (!has('swing')) return;
     e.preventDefault();
     const now = performance.now();
-    if (now - lastSwing > SWING_COOLDOWN) { lastSwing = now; st.swings++; send({ t: 'swing', power: 1.2 }); }
+    if (now - lastSwing > opt('swing').cooldown) { lastSwing = now; st.swings++; send({ t: 'swing', power: 1.2 }); }
   }, { passive: false });
 })();
 </script>

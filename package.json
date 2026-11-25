@@ -1,11 +1,12 @@
 {
-  "name": "orb-smash",
+  "name": "motion-console",
   "version": "1.0.0",
   "private": true,
-  "description": "Motion-controlled party game: laptop is the console, iPhone is the controller.",
+  "description": "Laptop is the console, iPhones are motion controllers. Multiple games share one connection layer.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node test/e2e.js"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

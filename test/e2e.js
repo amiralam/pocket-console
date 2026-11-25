@@ -1,0 +1,194 @@
+// End-to-end test: real server + headless Chrome running the console + fake phones.
+// Runs on separate ports (3100/8543) so a console you have open on 3000 is untouched.
+// Usage: npm test   (needs Google Chrome; set CHROME_PATH if it is not in /Applications)
+
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const WebSocket = require('ws');
+
+const HTTP = 3100, HTTPS = 8543, CDP = 9333;
+const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const results = [];
+function check(name, ok, detail = '') { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); }
+
+const agent = new (require('https').Agent)({ rejectUnauthorized: false });
+function postInput(body) {
+  return new Promise((resolve, reject) => {
+    const req = require('https').request({ host: 'localhost', port: HTTPS, path: '/api/input', method: 'POST', agent, headers: { 'Content-Type': 'application/json' } }, res => {
+      let d = ''; res.on('data', c => d += c); res.on('end', () => { try { resolve(JSON.parse(d)); } catch (e) { reject(e); } });
+    });
+    req.on('error', reject); req.end(JSON.stringify(body));
+  });
+}
+function phone(pid, name) {
+  const got = [];
+  const ws = new WebSocket(`wss://localhost:${HTTPS}/ws?role=phone&pid=${pid}&name=${name}`, { rejectUnauthorized: false });
+  ws.on('message', d => got.push(JSON.parse(d)));
+  const send = m => ws.send(JSON.stringify(m));
+  const configs = () => got.filter(m => m.t === 'config').map(m => m.config.game);
+  return { ws, got, send, configs, open: new Promise(r => ws.on('open', r)) };
+}
+// Returns an evaluate(expr) function for one Chrome tab.
+async function connectTab(wsUrl) {
+  const cdp = new WebSocket(wsUrl); await new Promise(r => cdp.on('open', r));
+  let n = 0; const pend = {};
+  cdp.on('message', d => { const m = JSON.parse(d); if (pend[m.id]) pend[m.id](m.result?.result?.value); });
+  return expr => new Promise(r => { const id = ++n; pend[id] = r; cdp.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } })); });
+}
+async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(50); } return false; }
+
+(async () => {
+  const procs = [];
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'console-test-'));
+  const cleanup = () => { for (const p of procs) try { p.kill(); } catch {} ; try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch {} };
+  process.on('exit', cleanup);
+
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: HTTP, HTTPS_PORT: HTTPS }, stdio: 'ignore' });
+  procs.push(server);
+  await waitFor(async () => { try { return (await fetch(`http://localhost:${HTTP}/api/games`)).ok; } catch { return false; } }, 8000);
+
+  const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP}`, `--user-data-dir=${profile}`, '--no-first-run', '--ignore-certificate-errors', '--window-size=1440,900', `http://localhost:${HTTP}/#orb-smash`], { stdio: 'ignore' });
+  procs.push(chrome);
+  let page;
+  await waitFor(async () => { try { page = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find(t => t.type === 'page'); return !!page; } catch { return false; } }, 15000);
+  const ev = await connectTab(page.webSocketDebuggerUrl);
+  await waitFor(async () => (await ev('window.__console?.game')) === 'orb-smash', 8000);
+
+  const games = await (await fetch(`http://localhost:${HTTP}/api/games`)).json();
+  check('server lists games from folders', games.some(g => g.id === 'orb-smash') && games.some(g => g.id === 'star-roll'), games.map(g => g.id).join(','));
+
+  const bad = await fetch(`http://localhost:${HTTP}/%`).then(r => r.status).catch(() => 0);
+  const alive = await fetch(`http://localhost:${HTTP}/api/games`).then(r => r.ok).catch(() => false);
+  check('malformed URL gets a 404 and the server stays up', bad === 404 && alive);
+
+  // ---- Orb Smash: same behaviour as before the restructure ----
+  const A = phone('testA', 'Alice'); await A.open;
+  const b0 = await postInput({ pid: 'testB', name: 'Bob', cv: -1, msgs: [] });
+  await sleep(300);
+  check('phone over WebSocket gets the current game config on join', A.configs()[0] === 'orb-smash');
+  check('phone over HTTP fallback gets the current game config', b0.config?.game === 'orb-smash');
+  check('both phones appear on the screen', (await ev('[...__console.players.values()].map(p=>p.name).sort().join()')) === 'Alice,Bob');
+
+  A.send({ t: 'aim', x: 0.5, y: -0.3 }); await sleep(300);
+  const aim = await ev('(p=>p.x.toFixed(2)+","+p.y.toFixed(2))([...__console.players.values()].find(p=>p.name==="Alice"))');
+  check('aim lands where the phone points', aim === '0.50,-0.30', aim);
+
+  A.send({ t: 'replaced' }); A.send({ t: 'leave', id: 'whatever' }); await sleep(300);
+  check('phones cannot send server-only control messages', (await ev('__console.game')) === 'orb-smash' && (await ev('__console.players.size')) === 2);
+
+  await sleep(4700); // practice orbs are in flight by now
+  A.send({ t: 'aim', x: 1.2, y: 1.2 }); await sleep(200);
+  A.send({ t: 'swing', power: 1.5 }); await sleep(300);
+  check('swing at empty space starts the round, even with practice orbs flying', (await ev('__console.instance.state')) === 'countdown');
+  await sleep(3800);
+  check('round begins after the countdown', (await ev('__console.instance.state')) === 'play');
+
+  let hits = 0, tries = 0;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 20000 && tries < 3) {
+    const o = await ev('(()=>{const o=__console.instance.orbs.filter(o=>!o.hit&&o.type!=="bomb"&&o.z<0.35&&o.z>0.12).sort((a,b)=>a.z-b.z)[0];return o?{x:o.x,y:o.y,z:o.z,s:o.speed}:null})()');
+    if (!o) { await sleep(20); continue; }
+    // Aim where the orb will be on screen when the swing lands (z = 0.06), as a player tracking it would.
+    const ZT = 0.06, persp = 1 / (1 + ZT * 6);
+    const ax = o.x * persp, ay = ((0.42 + (0.5 + o.y / 2 - 0.42) * persp) - 0.5) * 2;
+    A.send({ t: 'aim', x: ax, y: ay });
+    await sleep(Math.max(120, ((o.z - ZT) / o.s) * 1000 - 60));
+    A.send({ t: 'aim', x: ax, y: ay + 0.6 }); await sleep(60);           // the flick drags the live aim off target...
+    const before = A.got.length;
+    A.send({ t: 'swing', power: 1.5, ax, ay }); tries++;                  // ...but the swing carries the pre-flick aim
+    await sleep(150);
+    const res = A.got.slice(before).filter(m => m.t === 'feedback').map(m => m.text).join(' ');
+    if (A.got.slice(before).some(m => m.t === 'feedback' && m.tone === 'good')) hits++;
+    if (process.env.DEBUG) console.log('   swing', JSON.stringify(o), '->', res, await ev('JSON.stringify(__console.instance.orbs.map(q=>[+q.x.toFixed(2),+q.y.toFixed(2),+q.z.toFixed(2),!!q.hit]))'));
+  }
+  check('aimed swings hit even when the flick drags the aim', hits === 3 && tries === 3, `${hits}/${tries}`);
+
+  // ---- the real controller page (public/phone.html) in a second tab, with synthetic sensor events ----
+  // A separate browser, so the console tab stays visible (hidden tabs pause animation frames).
+  const profile2 = fs.mkdtempSync(path.join(os.tmpdir(), 'console-test-phone-'));
+  const chrome2 = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP + 1}`, `--user-data-dir=${profile2}`, '--no-first-run', '--ignore-certificate-errors', '--window-size=390,844', `https://localhost:${HTTPS}/phone`], { stdio: 'ignore' });
+  procs.push(chrome2); process.on('exit', () => { try { fs.rmSync(profile2, { recursive: true, force: true, maxRetries: 5 }); } catch {} });
+  let phonePage;
+  await waitFor(async () => { try { phonePage = (await (await fetch(`http://127.0.0.1:${CDP + 1}/json`)).json()).find(t => t.type === 'page' && t.url.includes('/phone')); return !!phonePage; } catch { return false; } }, 15000);
+  const pv = await connectTab(phonePage.webSocketDebuggerUrl);
+  await waitFor(async () => (await pv('document.readyState === "complete" && !!document.getElementById("startBtn")')) === true, 8000);
+  await sleep(500);
+  // Headless Chrome has no one to answer the motion-permission prompt; the test plays the user tapping Allow.
+  await pv(`for (const E of [window.DeviceOrientationEvent, window.DeviceMotionEvent]) if (E) E.requestPermission = async () => 'granted'; 1`);
+  for (let i = 0; i < 3 && !(await pv('!document.getElementById("ctrl").classList.contains("hidden")')); i++) {
+    await pv(`for (const E of [window.DeviceOrientationEvent, window.DeviceMotionEvent]) if (E) E.requestPermission = async () => 'granted'; document.getElementById('name').value='Real'; document.getElementById('startBtn').click(); window.__marker = 42; 1`);
+    await sleep(700);
+  }
+  const joined = await waitFor(async () => await ev('[...__console.players.values()].some(p=>p.name==="Real")'), 6000);
+  check('real phone page connects and joins', joined, await pv('document.getElementById("status").innerText.split("\\n")[0]'));
+  check('real phone page shows the current game', await waitFor(async () => (await pv('document.getElementById("title").textContent')) === 'Orb Smash', 3000));
+  const SPY = `(()=>{window.__seen=[];const i=__console.instance;const o=i.onInput;i.onInput=(p,m)=>{if(p.name==="Real")__seen.push(m);return o.call(i,p,m)};return 1})()`;
+  const orient = (a, b, g) => pv(`dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha:${a},beta:${b},gamma:${g}}));1`);
+  await ev(SPY);
+  await orient(0, 10, 0); await sleep(100); await orient(-14, 10, 0); await sleep(250);
+  const realAim = await ev('(__seen.filter(m=>m.t==="aim").at(-1)||{}).x');
+  check('real phone: turning right moves the aim right', Math.abs(realAim - 0.5) < 0.01, String(realAim));
+  await pv(`dispatchEvent(new DeviceMotionEvent('devicemotion',{acceleration:{x:30,y:0,z:0},accelerationIncludingGravity:{x:30,y:0,z:9.8},rotationRate:{alpha:0,beta:0,gamma:0},interval:16}));1`);
+  await sleep(250);
+  check('real phone: a wrist flick sends a swing with the pre-flick aim', await ev('__seen.some(m=>m.t==="swing" && Math.abs(m.ax-0.5)<0.01)'));
+  check('real phone: Orb Smash receives no tilt stream', await ev('!__seen.some(m=>m.t==="tilt")'));
+
+  // ---- switching games reconfigures connected phones without a reload ----
+  await ev('__console.load("star-roll")');
+  await sleep(400);
+  check('connected phone switches to the new game layout without reconnecting', A.configs().at(-1) === 'star-roll' && A.ws.readyState === 1);
+  const b1 = await postInput({ pid: 'testB', name: 'Bob', cv: b0.config.v, msgs: [] });
+  check('HTTP phone picks up the new layout on its next poll', b1.config?.game === 'star-roll');
+  const C = phone('testC', 'Cara'); await C.open; await sleep(300);
+  check('phone that joins after the switch gets the current layout', C.configs()[0] === 'star-roll', C.configs().join());
+
+  // ---- Star Roll: inputs Orb Smash never used (button + tilt), zero server changes ----
+  A.send({ t: 'button', button: 'dash', down: true }); A.send({ t: 'button', button: 'dash', down: false });
+  await sleep(200);
+  check('phone button starts Star Roll', (await ev('__console.instance.state')) === 'play');
+  const x0 = await ev('[...__console.players.values()].find(p=>p.name==="Alice").game.x');
+  for (let i = 0; i < 20; i++) { A.send({ t: 'tilt', x: 1, y: 0 }); await sleep(25); }
+  await sleep(200);
+  const x1 = await ev('[...__console.players.values()].find(p=>p.name==="Alice").game.x');
+  check('tilting right rolls the marble right', x1 > x0 + 20, `${Math.round(x0)} -> ${Math.round(x1)}`);
+
+  check('real phone switched to Star Roll without reloading, DASH button shown',
+    await waitFor(async () => await pv('window.__marker===42 && document.getElementById("title").textContent==="Star Roll" && [...document.querySelectorAll("#buttons button")].map(b=>b.textContent).join()==="DASH"'), 3000));
+  await ev(SPY);
+  await orient(0, 10, 0); await sleep(100); await orient(0, 25, 0); await sleep(250);   // lift the top edge 15°
+  const ty = await ev('(__seen.filter(m=>m.t==="tilt").at(-1)||{}).y');
+  check('real phone: lifting the top edge tilts toward the player (+y, down the screen)', Math.abs(ty - 0.5) < 0.01, String(ty));
+  await orient(0, 10, 15); await sleep(250);                                              // right edge down 15°
+  const tx = await ev('(__seen.filter(m=>m.t==="tilt").at(-1)||{}).x');
+  check('real phone: right edge down tilts right (+x)', Math.abs(tx - 0.5) < 0.01, String(tx));
+  await pv(`(b=>{b.dispatchEvent(new MouseEvent('mousedown'));b.dispatchEvent(new MouseEvent('mouseup'))})(document.querySelector('#buttons button'));1`);
+  await sleep(250);
+  check('real phone: DASH button reaches the game', await ev('__seen.some(m=>m.t==="button"&&m.button==="dash"&&m.down)') && await ev('__seen.some(m=>m.t==="button"&&!m.down)'));
+  check('real phone: Star Roll receives no aim stream', await ev('!__seen.some(m=>m.t==="aim")'));
+
+  // ---- laptop controls ----
+  const key = (code, up = true) => ev(`dispatchEvent(new KeyboardEvent('keydown',{code:'${code}'}));${up ? `dispatchEvent(new KeyboardEvent('keyup',{code:'${code}'}));` : ''}1`);
+  await key('Escape'); await sleep(200);
+  check('Esc returns to the menu', (await ev('__console.game')) === null && (await ev('!document.getElementById("menu").classList.contains("hidden")')));
+  await key('Digit1');
+  check('number key 1 opens the first game', await waitFor(async () => (await ev('__console.game')) === 'orb-smash'));
+  await sleep(100); await key('Space'); await sleep(200);
+  check('Space starts Orb Smash', (await ev('__console.instance.state')) === 'countdown');
+  await ev('__console.menu()'); await sleep(200);
+  await ev(`document.querySelector('.card[data-id="star-roll"]').click();1`);
+  check('clicking a menu card opens it', await waitFor(async () => (await ev('__console.game')) === 'star-roll'));
+  await key('ArrowRight', false); await sleep(100);
+  const lx0 = await ev('__console.players.get("local").game.x'); await sleep(500);
+  const lx1 = await ev('__console.players.get("local").game.x'); await ev(`dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight'}));1`);
+  check('arrow keys tilt on the laptop', lx1 > lx0 + 20, `${Math.round(lx0)} -> ${Math.round(lx1)}`);
+
+  await ev('__console.menu()'); await sleep(300);
+  check('back to the menu resets the phone layout', A.configs().at(-1) === null && (await pv('document.getElementById("title").textContent')) === 'Main menu');
+
+  const failed = results.filter(r => !r.ok).length;
+  console.log(`\n${results.length - failed}/${results.length} passed`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error('ERROR', e); process.exit(1); });

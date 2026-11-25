@@ -1,0 +1,6 @@
+{
+  "name": "Template",
+  "description": "Starting point for a new game.",
+  "players": "1-4",
+  "order": 99
+}

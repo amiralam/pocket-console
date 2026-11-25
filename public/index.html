@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion Console</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070920; overflow: hidden; font-family: -apple-system, system-ui, sans-serif; color: #f3f4ff; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: none; }
+  .hidden { display: none !important; }
+  #join { position: fixed; right: 40px; top: 50%; transform: translateY(-50%); background: rgba(20,24,66,.88); border: 2px solid #2a2f66; border-radius: 22px; padding: 22px; text-align: center; width: 280px; }
+  #join img { width: 220px; height: 220px; border-radius: 12px; background: #fff; }
+  #join .url { font: 13px ui-monospace, Menlo, monospace; color: #8b90c0; word-break: break-all; margin-top: 10px; }
+  #join .how { font-size: 13px; color: #8b90c0; margin-top: 10px; text-align: left; line-height: 1.5; }
+  #menu { position: fixed; inset: 0; padding: 60px 360px 60px 60px; overflow-y: auto; cursor: default; }
+  #menu h1 { font-size: 56px; margin: 0 0 6px; letter-spacing: 2px; }
+  #menu .sub { color: #8b90c0; margin-bottom: 36px; }
+  #games { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; }
+  .card { background: rgba(20,24,66,.8); border: 2px solid #2a2f66; border-radius: 20px; padding: 22px; cursor: pointer; transition: transform .12s, border-color .12s; }
+  .card:hover { transform: translateY(-3px); border-color: #4dabff; }
+  .card .k { color: #8b90c0; font: 13px ui-monospace, Menlo, monospace; }
+  .card h2 { margin: 6px 0; font-size: 24px; }
+  .card p { margin: 0; color: #b5b9e6; font-size: 15px; line-height: 1.4; }
+  #roster { margin-top: 36px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .chip { padding: 8px 14px; border-radius: 999px; background: rgba(20,24,66,.8); border: 2px solid; font-weight: 600; }
+  #toast { position: fixed; left: 50%; top: 24px; transform: translateX(-50%); background: rgba(20,24,66,.95); border-radius: 12px; padding: 10px 18px; font-weight: 600; transition: opacity .3s; opacity: 0; pointer-events: none; }
+  #unlock { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; background: rgba(7,9,32,.92); font-size: 28px; font-weight: 700; cursor: pointer; }
+  #unlock small { font-size: 15px; color: #8b90c0; margin-top: 10px; font-weight: 400; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="menu" class="hidden">
+  <h1>MOTION CONSOLE</h1>
+  <div class="sub">Pick a game. Press Esc in any game to come back here.</div>
+  <div id="games"></div>
+  <div id="roster"></div>
+</div>
+<div id="join" class="hidden">
+  <div style="font-weight:700;margin-bottom:10px">Scan with iPhone camera</div>
+  <img src="/qr.svg" alt="QR code for the controller page">
+  <div class="url" id="url"></div>
+  <div class="how">Phone and laptop on the same network. Safari warns about the certificate: tap <b>Show Details</b>, then <b>visit this website</b>. Up to 4 phones.</div>
+</div>
+<div id="toast"></div>
+<div id="unlock">Click to turn on the console<small>(enables sound and fullscreen)</small></div>
+<script type="module" src="/console/platform.js"></script>
+</body>
+</html>
