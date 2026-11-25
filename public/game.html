@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orb Smash</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070920; overflow: hidden; font-family: -apple-system, system-ui, sans-serif; color: #f3f4ff; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: none; }
+  #lobby { position: fixed; right: 40px; top: 50%; transform: translateY(-50%); background: rgba(20,24,66,.85); border: 2px solid #2a2f66; border-radius: 22px; padding: 22px; text-align: center; width: 280px; }
+  #lobby img { width: 220px; height: 220px; border-radius: 12px; background: #fff; }
+  #lobby .url { font: 13px ui-monospace, Menlo, monospace; color: #8b90c0; word-break: break-all; margin-top: 10px; }
+  #lobby .how { font-size: 13px; color: #8b90c0; margin-top: 10px; text-align: left; line-height: 1.5; }
+  #unlock { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; background: rgba(7,9,32,.92); font-size: 28px; font-weight: 700; cursor: pointer; }
+  #unlock small { font-size: 15px; color: #8b90c0; margin-top: 10px; font-weight: 400; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="lobby">
+  <div style="font-weight:700;margin-bottom:10px">Scan with iPhone camera</div>
+  <img id="qr" src="/qr.svg" alt="QR code for the controller page">
+  <div class="url" id="url"></div>
+  <div class="how">Same Wi-Fi as this laptop. Safari warns about the certificate: tap <b>Show Details</b>, then <b>visit this website</b>. Up to 4 phones.</div>
+</div>
+<div id="unlock">Click to turn on the console<small>(enables sound and fullscreen)</small></div>
+<script src="/game.js"></script>
+</body>
+</html>
