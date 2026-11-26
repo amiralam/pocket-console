@@ -1,7 +1,7 @@
 # Motion Console
 
 Your laptop is the console. Your iPhones are motion controllers. No app install needed.
-Games: **Orb Smash** (point and swing) and **Star Roll** (tilt and button).
+Games: **Orb Smash** (point and swing), **Star Roll** (tilt and button) and **Blend In** (party bluffing game for 3-4 phones).
 
 ## Run
 

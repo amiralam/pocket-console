@@ -6,57 +6,194 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Motion Controller</title>
 <style>
-  :root { --c: #4dabff; --bg: #0b0e2a; --fg: #f3f4ff; --dim: #8b90c0; --panel: #141842; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.4 -apple-system, system-ui, sans-serif; overflow: hidden; touch-action: none; }
-  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
+  :root {
+    --c: #4dabff; --bg: #06081a; --fg: #f5f6ff;
+    --dim: rgba(235,238,255,.62); --faint: rgba(235,238,255,.38);
+    --glass: rgba(255,255,255,.07); --glass-hi: rgba(255,255,255,.12); --hair: rgba(255,255,255,.14);
+    --ok: #30d158; --warn: #ff9f0a; --bad: #ff453a;
+    --ease-out: cubic-bezier(.22,1,.36,1);       /* critically damped feel, no overshoot */
+    --ease-bounce: cubic-bezier(.34,1.45,.64,1);  /* small overshoot, only after a press or hit */
+    --round: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  html, body { margin: 0; height: 100%; color: var(--fg); font: 17px/1.45 -apple-system, system-ui, sans-serif; overflow: hidden; touch-action: none; }
+  body {
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(110% 55% at 50% -12%, color-mix(in srgb, var(--c) 38%, transparent), transparent 72%),
+      radial-gradient(80% 40% at 50% 112%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%);
+    transition: background-color .6s;
+  }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column;
+    padding: max(16px, env(safe-area-inset-top)) 18px max(16px, env(safe-area-inset-bottom)); }
   .hidden { display: none !important; }
-  h1 { margin: 24px 0 4px; font-size: 32px; letter-spacing: 1px; }
-  p { color: var(--dim); margin: 6px 0; }
-  input { width: 100%; padding: 14px; font-size: 18px; border-radius: 12px; border: 2px solid #2a2f66; background: var(--panel); color: var(--fg); margin-top: 18px; -webkit-user-select: text; user-select: text; }
-  button { font: inherit; border: 0; border-radius: 18px; color: #0b0e2a; background: var(--c); font-weight: 700; }
-  #startBtn { margin-top: auto; padding: 22px; font-size: 22px; }
+  .glass { background: var(--glass); border: 1px solid var(--hair);
+    -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.10); }
+  button { font: inherit; border: 0; color: #06081a; background: var(--c); font-weight: 700; cursor: pointer;
+    transition: transform .32s var(--ease-bounce), filter .2s, opacity .2s; }
+  button:active, button.down { transform: scale(.95); filter: brightness(1.12); transition-duration: 70ms; transition-timing-function: ease-out; }
+
+  /* ---------- setup ---------- */
+  #setup { justify-content: center; gap: 0; }
+  .hero { display: grid; place-items: center; width: 96px; height: 96px; margin: 0 auto 22px; border-radius: 28px; }
+  .hero svg { width: 52px; height: 52px; }
+  .hero .arc { stroke: var(--c); animation: wave 2.4s var(--ease-out) infinite; transform-origin: 26px 26px; }
+  .hero .arc.b { animation-delay: .3s; }
+  @keyframes wave { 0%,100% { opacity: .25; } 40% { opacity: 1; } }
+  h1 { margin: 0; text-align: center; font: 800 34px/1.08 var(--round); letter-spacing: -.02em; }
+  .lead { color: var(--dim); text-align: center; margin: 10px 8px 26px; }
+  .steps { list-style: none; padding: 6px 0; margin: 0 0 18px; border-radius: 20px; }
+  .steps li { display: flex; align-items: center; gap: 12px; padding: 10px 16px; color: var(--dim); font-size: 15px; }
+  .steps b { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--glass-hi); color: var(--fg); font: 700 14px var(--round); }
+  input { width: 100%; padding: 16px 18px; font-size: 19px; border-radius: 16px; border: 1px solid var(--hair);
+    background: rgba(255,255,255,.06); color: var(--fg); outline: none; -webkit-user-select: text; user-select: text;
+    transition: border-color .2s, box-shadow .2s; }
+  input::placeholder { color: var(--faint); }
+  input:focus { border-color: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent); }
+  #setupErr { min-height: 22px; margin: 10px 4px; font-size: 14px; color: var(--bad); }
+  #startBtn { margin-top: 8px; padding: 19px; font: 700 20px var(--round); border-radius: 18px;
+    box-shadow: 0 12px 32px -10px color-mix(in srgb, var(--c) 70%, transparent); }
+  .fine { text-align: center; color: var(--faint); font-size: 13px; margin-top: 14px; }
+
+  /* ---------- controller ---------- */
   #ctrl { gap: 12px; }
-  #top { display: flex; align-items: center; gap: 10px; }
-  #dot { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: 0 0 14px var(--c); }
-  #pname { font-weight: 700; font-size: 20px; }
-  #score { margin-left: auto; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  #pad { flex: 1; border-radius: 28px; border: 3px solid var(--c); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden; padding: 16px; }
-  #title { font-size: 26px; font-weight: 800; }
-  #hint { color: var(--dim); font-size: 15px; margin-top: 8px; }
-  #tapHint { color: var(--dim); font-size: 13px; margin-top: 10px; }
-  #flash { position: absolute; inset: 0; background: var(--c); opacity: 0; pointer-events: none; transition: opacity .35s; }
-  #feedback { font-size: 44px; font-weight: 900; min-height: 56px; }
-  #buttons { display: flex; gap: 12px; }
-  #buttons button { flex: 1; padding: 26px 10px; font-size: 22px; border-radius: 22px; }
-  #buttons button.down { filter: brightness(1.4); transform: scale(0.97); }
-  #recenter { padding: 16px; font-size: 17px; background: var(--panel); color: var(--fg); border: 2px solid var(--c); }
-  #status { font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--dim); background: var(--panel); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; }
-  .ok { color: #3ddc97; } .bad { color: #ff4d6d; }
+  #top { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .chip { display: flex; align-items: center; gap: 9px; padding: 7px 14px 7px 9px; border-radius: 999px; min-width: 0; }
+  #dot { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent), 0 0 16px var(--c); }
+  #pname { font: 700 17px var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #link { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    background: var(--glass); color: var(--dim); border: 1px solid var(--hair); }
+  #link i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); transition: background .3s; }
+  #link.ok i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  #link.bad i { background: var(--bad); }
+  #link.warn i { animation: blink 1s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  #score { margin-left: auto; font: 800 30px/1 var(--round); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  #score.bump { animation: bump .45s var(--ease-bounce); }
+  @keyframes bump { 0% { transform: scale(1); } 30% { transform: scale(1.25); color: var(--c); } 100% { transform: scale(1); } }
+
+  #pad { flex: 1; min-height: 0; border-radius: 32px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; position: relative; overflow: hidden; padding: 20px 18px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 0 0 1.5px color-mix(in srgb, var(--c) 55%, transparent),
+                0 24px 60px -24px color-mix(in srgb, var(--c) 60%, transparent); }
+  #title { font: 800 28px/1.1 var(--round); letter-spacing: -.015em; }
+  #hint { color: var(--dim); font-size: 15px; margin-top: 8px; max-width: 300px; }
+  #tapHint { color: var(--faint); font-size: 13px; margin-top: 12px; }
+  #flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, var(--c), transparent 75%); opacity: 0; pointer-events: none; }
+
+  /* live input view: continuous feedback while you move the phone */
+  #viz { position: relative; width: 150px; height: 150px; margin-bottom: 18px; flex: none; }
+  #viz .well { position: absolute; inset: 0; border-radius: 50%; background: rgba(0,0,0,.22); border: 1px solid var(--hair); }
+  #viz .well::before, #viz .well::after { content: ''; position: absolute; background: var(--hair); }
+  #viz .well::before { left: 50%; top: 14px; bottom: 14px; width: 1px; }
+  #viz .well::after { top: 50%; left: 14px; right: 14px; height: 1px; }
+  #viz .ring { position: absolute; inset: -8px; border-radius: 50%; --p: 0;
+    background: conic-gradient(var(--c) calc(var(--p) * 1turn), rgba(255,255,255,.07) 0);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+  #bubble { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff8, transparent 55%), var(--c);
+    box-shadow: 0 0 22px var(--c); will-change: transform; }
+  #viz.hit #bubble { animation: hit .4s var(--ease-bounce); }
+  @keyframes hit { 0% { scale: 1; } 25% { scale: 1.6; } 100% { scale: 1; } }
+
+  #feedback { position: absolute; top: 18px; left: 0; right: 0; font: 900 40px/1 var(--round); letter-spacing: -.02em; pointer-events: none; opacity: 0; }
+  #feedback.show { animation: pop .7s var(--ease-out) forwards; }
+  @keyframes pop {
+    0% { opacity: 0; transform: translateY(8px) scale(.7); }
+    18% { opacity: 1; transform: translateY(0) scale(1.06); }
+    30% { transform: scale(1); }
+    75% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-6px); }
+  }
+
+  #card { width: 100%; border-radius: 22px; padding: 16px 18px; margin-bottom: 18px; text-align: left;
+    background: rgba(255,255,255,.10); border: 1px solid var(--hair); }
+  #card.in { animation: materialize .45s var(--ease-out); }
+  @keyframes materialize { from { opacity: 0; transform: scale(.94); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+  #card .ct { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  #card .cx { font: 800 23px/1.2 var(--round); letter-spacing: -.01em; margin-top: 6px; }
+  #card .cs { font-size: 15px; color: var(--c); margin-top: 10px; font-weight: 700; }
+
+  #buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+  #buttons:empty { display: none; }
+  #buttons button { flex: 1 1 40%; min-height: 76px; padding: 18px 12px; font: 800 21px/1.15 var(--round); letter-spacing: .01em; border-radius: 24px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 10px 24px -12px color-mix(in srgb, var(--c) 80%, transparent); }
+  #recenter { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; font-size: 15px; font-weight: 600;
+    border-radius: 16px; color: var(--fg); }
+  #recenter svg { width: 18px; height: 18px; }
+
+  #diag { position: absolute; left: 12px; right: 12px; top: calc(max(16px, env(safe-area-inset-top)) + 54px); z-index: 5;
+    border-radius: 20px; padding: 14px; background: rgba(10,12,32,.9); transform-origin: 30% 0; /* grows out of the pill */
+    animation: materialize .3s var(--ease-out); }
+  #diag header { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+  #diag header button { background: var(--glass-hi); color: var(--fg); padding: 6px 12px; border-radius: 999px; font-size: 13px; }
+  #status { font: 12px/1.55 ui-monospace, Menlo, monospace; color: var(--dim); white-space: pre-wrap; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+    button, button:active, button.down { transform: none !important; }
+    #feedback.show { animation: fade .7s linear forwards !important; }
+    @keyframes fade { 0%,75% { opacity: 1; } 100% { opacity: 0; } }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass, #diag { background: #15183a; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  @media (prefers-contrast: more) {
+    :root { --dim: rgba(245,246,255,.85); --hair: rgba(255,255,255,.5); }
+  }
 </style>
 </head>
 <body>
 
 <section id="setup" class="screen">
+  <div class="hero glass">
+    <svg viewBox="0 0 52 52" fill="none" stroke-width="3" stroke-linecap="round">
+      <rect x="18" y="10" width="16" height="32" rx="4" stroke="#f5f6ff"/>
+      <path class="arc" d="M10 18a14 14 0 0 0 0 16"/><path class="arc" d="M42 18a14 14 0 0 1 0 16"/>
+      <path class="arc b" d="M4 13a22 22 0 0 0 0 26"/><path class="arc b" d="M48 13a22 22 0 0 1 0 26"/>
+    </svg>
+  </div>
   <h1>Motion Controller</h1>
-  <p>Your iPhone becomes the controller for the game on the laptop.</p>
-  <input id="name" maxlength="12" placeholder="Your name" autocomplete="off">
-  <p id="setupErr" class="bad"></p>
-  <button id="startBtn">Start controller</button>
+  <p class="lead">Your iPhone becomes the controller for the game on the laptop.</p>
+  <ol class="steps glass">
+    <li><b>1</b>Type your name</li>
+    <li><b>2</b>Tap Start, then Allow motion access</li>
+    <li><b>3</b>Hold the phone like a remote</li>
+  </ol>
+  <input id="name" maxlength="12" placeholder="Your name" autocomplete="off" enterkeyhint="go">
+  <p id="setupErr"></p>
+  <button id="startBtn">Start</button>
 </section>
 
 <section id="ctrl" class="screen hidden">
-  <div id="top"><div id="dot"></div><div id="pname"></div><div id="score"></div></div>
-  <div id="pad">
+  <div id="top">
+    <div class="chip glass"><div id="dot"></div><div id="pname"></div></div>
+    <button id="link" aria-label="Connection details"><i></i><span>Connecting</span></button>
+    <div id="score"></div>
+  </div>
+  <div id="pad" class="glass">
     <div id="flash"></div>
     <div id="feedback"></div>
+    <div id="card" class="hidden"><div class="ct"></div><div class="cx"></div><div class="cs"></div></div>
+    <div id="viz" class="hidden"><div class="ring"></div><div class="well"></div><div id="bubble"></div></div>
     <div id="title">Connecting...</div>
     <div id="hint"></div>
     <div id="tapHint" class="hidden">No motion? Tap here to swing.</div>
   </div>
   <div id="buttons"></div>
-  <button id="recenter" class="hidden">Re-center (point at the middle of the screen)</button>
-  <div id="status">starting...</div>
+  <button id="recenter" class="glass hidden">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    Re-center: point at the screen, then tap
+  </button>
+  <div id="diag" class="glass hidden">
+    <header>Connection details <button id="diagClose">Done</button></header>
+    <div id="status">starting...</div>
+  </div>
 </section>
 
 <script>
@@ -135,7 +272,26 @@
     else if (m.t === 'full') st.conn = 'game full (4 players max)';
     else if (m.t === 'config') applyConfig(m.config);
     else if (m.t === 'feedback') feedback(m);
-    else if (m.t === 'score') $('score').textContent = m.score ?? '';
+    else if (m.t === 'score') setScore(m.score ?? '');
+    else if (m.t === 'card') card(m);
+  }
+
+  // Private text for this phone only (e.g. a secret prompt). Persistent until replaced or cleared.
+  // Idempotent and silent: games may re-send it any time, so a reconnect never loses it.
+  const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+  function setScore(v) {
+    const el = $('score'), old = el.textContent;
+    el.textContent = v;
+    if (old !== '' && String(v) !== old && v !== '') replay(el, 'bump');
+  }
+  function card({ title = '', text = '', sub = '' } = {}) {
+    const el = $('card');
+    const fresh = text && el.querySelector('.cx').textContent !== text;
+    el.classList.toggle('hidden', !text);
+    if (fresh) replay(el, 'in'); // materialize only when the content really changes, not on re-sends
+    el.querySelector('.ct').textContent = title;
+    el.querySelector('.cx').textContent = text;
+    el.querySelector('.cs').textContent = sub;
   }
 
   function applyConfig(c) {
@@ -144,14 +300,21 @@
     $('title').textContent = cfg.title || '';
     $('hint').textContent = cfg.hint || '';
     $('score').textContent = '';
+    card(); // a new layout starts with no private card; the game re-sends it after the config
     $('tapHint').classList.toggle('hidden', !has('swing'));
+    // Live input view: a bubble for tilt or aim, a ring that fills with swing power.
+    const v = $('viz');
+    v.classList.toggle('hidden', !(has('tilt') || has('pointer') || has('swing')));
+    v.querySelector('.well').classList.toggle('hidden', !(has('tilt') || has('pointer')));
+    v.querySelector('.ring').classList.toggle('hidden', !has('swing'));
+    $('bubble').classList.toggle('hidden', !(has('tilt') || has('pointer')) && !has('swing'));
     $('recenter').classList.toggle('hidden', !(has('pointer') || has('tilt')));
     const box = $('buttons'); box.innerHTML = '';
     for (const b of cfg.buttons || []) {
       const el = document.createElement('button');
       el.textContent = b.label || b.id;
-      if (b.color) el.style.background = b.color;
-      const down = e => { e.preventDefault(); if (el.classList.contains('down')) return; el.classList.add('down'); send({ t: 'button', button: b.id, down: true }); };
+      if (b.color) { el.style.background = b.color; el.style.setProperty('--c', b.color); }
+      const down = e => { e.preventDefault(); if (el.classList.contains('down')) return; el.classList.add('down'); if (navigator.vibrate) navigator.vibrate(10); send({ t: 'button', button: b.id, down: true }); };
       const up = e => { e.preventDefault(); if (!el.classList.contains('down')) return; el.classList.remove('down'); send({ t: 'button', button: b.id, down: false }); };
       el.addEventListener('touchstart', down, { passive: false });
       el.addEventListener('touchend', up, { passive: false });
@@ -164,11 +327,13 @@
 
   function feedback({ text = '', tone = 'good' }) {
     const good = tone === 'good', quiet = tone === 'info';
-    $('feedback').textContent = text;
-    $('feedback').style.color = good ? 'var(--c)' : (quiet ? 'var(--dim)' : '#ff4d6d');
-    if (!quiet) { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = good ? .45 : .25; requestAnimationFrame(() => { f.style.transition = 'opacity .35s'; f.style.opacity = 0; }); }
-    if (navigator.vibrate && !quiet) navigator.vibrate(good ? 30 : 80); // Android only; iOS ignores
-    clearTimeout(feedback.t); feedback.t = setTimeout(() => { $('feedback').textContent = ''; }, 700);
+    const fb = $('feedback');
+    fb.textContent = text;
+    fb.style.color = good ? 'var(--c)' : (quiet ? 'var(--dim)' : 'var(--bad)');
+    replay(fb, 'show'); // visual, flash and vibration fire on the same frame
+    if (!quiet) { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = good ? .5 : .3; requestAnimationFrame(() => { f.style.transition = 'opacity .4s ease-out'; f.style.opacity = 0; }); }
+    if (navigator.vibrate && !quiet) navigator.vibrate(good ? 30 : [40, 40, 40]); // Android only; iOS ignores
+    clearTimeout(feedback.t); feedback.t = setTimeout(() => { fb.textContent = ''; fb.classList.remove('show'); }, 700);
   }
 
   // ---------- sensors ----------
@@ -219,6 +384,7 @@
     if (strength > 1 && now - lastSwing > s.cooldown) {
       lastSwing = now; st.swings++;
       send({ t: 'swing', power: +strength.toFixed(2), ...(has('pointer') ? aimBeforeFlick() : {}) });
+      replay($('viz'), 'hit');
     }
   }
 
@@ -232,8 +398,35 @@
     if (has('motion') && lastMotion) send({ t: 'motion', ...lastMotion });
   }, 25);
 
+  // Live input view, drawn every frame with transform only. Smoothing keeps 60 fps sensor data from looking jittery.
+  const vz = { x: 0, y: 0, p: 0 };
+  (function drawViz() {
+    requestAnimationFrame(drawViz);
+    if ($('viz').classList.contains('hidden')) return;
+    const src = has('tilt') ? lastTilt : (has('pointer') ? lastAim : null);
+    const tx = src ? clamp(src.x, -1, 1) : 0, ty = src ? clamp(src.y, -1, 1) : 0;
+    vz.x += (tx - vz.x) * 0.35; vz.y += (ty - vz.y) * 0.35;
+    const R = 58; // px from center to the well edge
+    $('bubble').style.transform = `translate(${(vz.x * R).toFixed(1)}px, ${(vz.y * R).toFixed(1)}px)`;
+    if (has('swing')) { vz.p += (Math.min(1, st.peak) - vz.p) * 0.3; $('viz').querySelector('.ring').style.setProperty('--p', vz.p.toFixed(3)); }
+  })();
+
+  // Connection pill in the header; tap it for the full details panel.
+  const LINK = { connected: ['ok', 'Live'], connecting: ['warn', 'Connecting'], reconnecting: ['warn', 'Reconnecting'], offline: ['bad', 'Offline'] };
+  function updateLink() {
+    let [cls, label] = LINK[st.conn] || ['bad', /full/.test(st.conn) ? 'Game full' : st.conn];
+    if (st.perm !== 'granted' && cls === 'ok') { cls = 'warn'; label = 'No motion'; }
+    const el = $('link');
+    el.className = cls;
+    el.querySelector('span').textContent = label + (st.mode === 'http' && cls === 'ok' ? ' (slow link)' : '');
+  }
+  $('link').addEventListener('click', () => $('diag').classList.toggle('hidden'));
+  $('diagClose').addEventListener('click', () => $('diag').classList.add('hidden'));
+  $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('startBtn').click(); });
+
   // Status panel, so a failure is visible on the phone.
   setInterval(() => {
+    updateLink();
     const cls = s => (/connected/.test(s) && !/re/.test(s) ? 'ok' : 'bad');
     $('status').innerHTML =
       `sensors: <span class="${st.perm === 'granted' ? 'ok' : 'bad'}">${st.perm}</span>   link: <span class="${cls(st.conn)}">${st.conn}</span> (${st.mode})\n` +
@@ -281,7 +474,7 @@
     if (!has('swing')) return;
     e.preventDefault();
     const now = performance.now();
-    if (now - lastSwing > opt('swing').cooldown) { lastSwing = now; st.swings++; send({ t: 'swing', power: 1.2 }); }
+    if (now - lastSwing > opt('swing').cooldown) { lastSwing = now; st.swings++; st.peak = Math.max(st.peak, 1.2); send({ t: 'swing', power: 1.2 }); replay($('viz'), 'hit'); }
   }, { passive: false });
 })();
 </script>

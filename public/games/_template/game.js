@@ -20,6 +20,7 @@ export default {
     // api.players                             Map of players; p.name, p.color, p.x/p.y (smoothed aim, -1..1), p.game (your per-player state)
     // api.cursor(p) / api.drawCursor(p)       aim in pixels / standard cursor
     // api.feedback(id, text, 'good'|'bad'|'info'), api.score(id, n)   messages on the player's phone
+    // api.card(id, {title, text, sub})       private text on one phone (secret roles, prompts); null clears
     // api.setConfig({...})                    change the phone layout mid-game
     // api.audio.tone(...), api.audio.noise(...), api.showJoin(bool), api.toast(text), api.exit()
     api.showJoin(true);

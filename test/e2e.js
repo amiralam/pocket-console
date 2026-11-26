@@ -169,6 +169,43 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
   check('real phone: DASH button reaches the game', await ev('__seen.some(m=>m.t==="button"&&m.button==="dash"&&m.down)') && await ev('__seen.some(m=>m.t==="button"&&!m.down)'));
   check('real phone: Star Roll receives no aim stream', await ev('!__seen.some(m=>m.t==="aim")'));
 
+  // ---- Blend In: private per-phone cards, per-phase layouts, voting ----
+  await waitFor(async () => (await ev('[...__console.players.values()].filter(p=>p.id!=="local").map(p=>p.name).sort().join()')) === 'Alice,Cara,Real', 10000); // Bob (HTTP) timed out
+  await ev('__console.load("blend-in")'); await sleep(400);
+  A.send({ t: 'button', button: 'start', down: true }); await sleep(400);
+  check('Blend In starts with 3 phones', (await ev('__console.instance.phase')) === 'brief');
+  const ids = await ev('Object.fromEntries([...__console.players.values()].map(p=>[p.name,p.id]))');
+  const fakerId = await ev('__console.instance.faker'), promptText = await ev('__console.instance.prompt');
+  const fakerName = Object.keys(ids).find(n => ids[n] === fakerId);
+  const lastCard = c => c.got.filter(m => m.t === 'card').at(-1) || {};
+  const realCard = () => pv('document.getElementById("card").classList.contains("hidden") ? "" : document.querySelector("#card .cx").textContent');
+  await waitFor(async () => !!(await realCard()), 3000);
+  const cards = { Alice: lastCard(A).text, Cara: lastCard(C).text, Real: await realCard() };
+  const fakers = Object.keys(cards).filter(n => cards[n] !== promptText);
+  check('exactly one phone (the Faker) does not see the prompt', fakers.length === 1 && fakers[0] === fakerName, `faker ${fakerName}, cards ${JSON.stringify(cards)}`);
+  check('the prompt never goes out in the shared config', !A.got.some(m => m.t === 'config' && JSON.stringify(m).includes(promptText)));
+  await ev('__console.instance.advance()'); await sleep(300);
+  check('answer phase sends the round layout to phones', A.configs().at(-1) === 'blend-in' && (await ev('__console.instance.phase')) === 'answer');
+  await ev('__console.instance.advance()'); await sleep(200);
+  for (const [n, c] of [['Alice', A], ['Cara', C]]) c.send({ t: 'button', button: 'ready', down: true });
+  await pv(`(b=>{b.dispatchEvent(new MouseEvent('mousedown'));b.dispatchEvent(new MouseEvent('mouseup'))})(document.querySelector('#buttons button'));1`);
+  check('all players READY skips the discussion', await waitFor(async () => (await ev('__console.instance.phase')) === 'vote', 2000));
+  await sleep(300);
+  // Everyone else votes the Faker; the Faker votes someone innocent.
+  const innocent = Object.keys(ids).find(n => n !== fakerName && n !== 'Keyboard');
+  const voteFor = n => (n === fakerName ? innocent : fakerName);
+  A.send({ t: 'button', button: 'p:' + ids.Alice, down: true }); await sleep(150);
+  check('a self-vote is refused', !(await ev(`__console.instance.votes.has("${ids.Alice}")`)));
+  A.send({ t: 'button', button: 'p:' + ids[voteFor('Alice')], down: true });
+  C.send({ t: 'button', button: 'p:' + ids[voteFor('Cara')], down: true });
+  await pv(`(b=>{b.dispatchEvent(new MouseEvent('mousedown'));b.dispatchEvent(new MouseEvent('mouseup'))})([...document.querySelectorAll('#buttons button')].find(b=>b.textContent===${JSON.stringify(voteFor('Real'))}));1`);
+  check('when everyone has voted, the verdict shows', await waitFor(async () => (await ev('__console.instance.phase')) === 'verdict', 2000));
+  const scores = await ev('Object.fromEntries([...__console.players.values()].filter(p=>p.id!=="local").map(p=>[p.name,p.game.score]))');
+  check('majority on the Faker catches them: each hunter +200, Faker 0',
+    Object.entries(scores).every(([n, s]) => s === (n === fakerName ? 0 : 200)), JSON.stringify(scores));
+  await ev('__console.menu()'); await sleep(400);
+  check('leaving the game clears the private card on the phone', (await realCard()) === '');
+
   // ---- laptop controls ----
   const key = (code, up = true) => ev(`dispatchEvent(new KeyboardEvent('keydown',{code:'${code}'}));${up ? `dispatchEvent(new KeyboardEvent('keyup',{code:'${code}'}));` : ''}1`);
   await key('Escape'); await sleep(200);

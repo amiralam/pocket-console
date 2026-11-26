@@ -46,7 +46,9 @@ The server drops `players`, `join`, `leave` and `replaced` from phones, since th
 | `toPhone {id, msg}` | Delivers `msg` to one phone. |
 | `toAllPhones {msg}` | Delivers `msg` to every phone. |
 
-Messages the phone understands: `config`, `feedback {text, tone: good|bad|info}`, `score {score}`.
+Messages the phone understands: `config`, `feedback {text, tone: good|bad|info}` (flashes for 0.7 s), `score {score}`, and `card {title, text, sub}`.
+
+`card` is private text for one phone, for example a secret prompt. It stays until replaced, and `card` with no `text` hides it. A new `config` clears it, so send the card after the config. It is silent and safe to re-send; re-send it every second or two during a phase so a phone that reconnects gets it back.
 
 ### Config shape
 

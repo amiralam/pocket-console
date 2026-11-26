@@ -141,7 +141,7 @@ function unloadGame() {
   if (!current) return;
   try { current.instance?.destroy?.(); } catch (err) { console.error(err); }
   current = null;
-  for (const p of players.values()) { p.game = {}; toPhone(p.id, { t: 'score', score: '' }); }
+  for (const p of players.values()) { p.game = {}; toPhone(p.id, { t: 'score', score: '' }); toPhone(p.id, { t: 'card' }); }
 }
 
 function showMenu() {
@@ -187,6 +187,7 @@ const api = {
   toPhone,                                 // raw message to one phone
   feedback(id, text, tone = 'good') { toPhone(id, { t: 'feedback', text, tone }); }, // tone: good | bad | info
   score(id, score) { toPhone(id, { t: 'score', score }); },
+  card(id, c) { toPhone(id, { t: 'card', ...(c || {}) }); }, // private, persistent text on one phone: {title, text, sub}; null clears
   setConfig(patch) {                       // change the controller layout mid-game
     if (!current) return;
     current.config = { ...current.config, ...patch, game: current.id };
