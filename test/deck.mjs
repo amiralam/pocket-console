@@ -1,7 +1,7 @@
-// Unit test for Blend In's prompt pool and deck dealing (public/games/blend-in/deck.js). No browser needed.
+// Unit test for Blend In's prompt pool and deck dealing (public/console/deck.js). No browser needed.
 // Usage: npm test (runs this before the end-to-end test)
 
-import { deal } from '../public/games/blend-in/deck.js';
+import { deal } from '../public/console/deck.js';
 import { PROMPTS } from '../public/games/blend-in/prompts.js';
 
 const results = [];

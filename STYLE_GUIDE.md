@@ -328,6 +328,7 @@ Every music file is cut into a seamless loop with `tools/audio/loop.py`. These a
 | Orb Smash | 83.2 s (defaults) | Instrumental upbeat street-festival caper music for a fast arcade party game set on an old European town street at dusk under paper lanterns. Lively two-step swing around 150 BPM. Accordion and clarinet trade a bouncy, catchy melody; slapped upright bass; snappy snare shuffle with rim clicks; hand claps; tuba on the off-beats; playful pizzicato flourishes. Fun, energetic, comedic and a little mischievous, with a vintage 1960s cartoon feel. Full energy from the first second, no slow intro, no fade-out and no final ending, so it can loop. No vocals. |
 | Star Roll | 74.0 s (`4 14 0.5 0.8`) | Instrumental playful, bouncy music for a marble-rolling party game played on a sheet of graph paper taped to an artist's desk. Around 120 BPM. Marimba and xylophone play a curious, cheerful melody with glockenspiel sparkles; pizzicato strings; woodblock and soft shaker; light upright bass. Feels like a whimsical 1960s animated educational film: clever, light and tidy. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
 | Blend In | 87.3 s (`6 18 6`) | Instrumental sneaky comedic noir jazz for a party game about spotting an impostor in a police lineup. Slow tiptoeing tempo around 88 BPM. Walking upright bass, brushed snare, finger snaps, a muted trumpet with a sly, suspicious melody, vibraphone and a low clarinet answering, occasional soft piano stabs. Mysterious, playful and a little tense but never scary, like a 1950s detective cartoon. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
+| Tall Tales | 80.0 s (`4 14 4 0.75`) | Instrumental whimsical, mischievous storytelling music for a bluffing trivia party game where friends swap outrageous tall tales in a cozy fireside den. Easy medium bounce around 108 BPM. Clarinet and muted trumpet trade a sly, winking, hummable melody, as if each phrase is a story that grows a little taller; plucky banjo and pizzicato strings; walking tuba and upright bass; brushed snare and woodblock; occasional slide trombone wink. Playful, cheeky and warm, like a 1950s picture-book cartoon about a fisherman's exaggerated story. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
 
 ### Stings: `compose_music`, 4000–5000 ms
 
@@ -343,6 +344,7 @@ Very short instrumental <ending fanfare | reveal sting | getaway sting>: <instru
 | Blend In `caught` | 4 s | Very short instrumental comedic detective reveal sting: three dramatic muted-brass hits "dun, dun, DUNNN!" with a timpani roll and a final cymbal, like a 1950s detective cartoon unmasking the culprit, then ring out. Starts immediately. No vocals. |
 | Blend In `escaped` | 4 s | Very short instrumental sneaky getaway sting: a sly clarinet tiptoes up and down over pizzicato strings and ends with a cheeky trombone slide, like a cartoon thief slipping away unnoticed. Comedic. Starts immediately. No vocals. |
 | Blend In `final` | 5 s | Very short instrumental jazzy finale: muted trumpet and vibraphone play a triumphant "case closed" flourish over walking bass and brushes, ending on a warm final chord with a brushed cymbal swell that rings out. Starts immediately. No vocals. |
+| Tall Tales `final` | 5 s | Very short instrumental ending fanfare for a fireside storytelling party game: clarinet, muted trumpet, banjo and tuba play a quick, cheeky "and that's the truth!" flourish ending on a warm final chord with a cymbal crash that rings out. Playful, 1950s cartoon feel. Starts immediately. No vocals. |
 
 ### Effects: ElevenLabs `text_to_sound_effects`, 0.5–1.5 s
 
@@ -379,6 +381,8 @@ These are the prompts that shipped:
 | `blend-in/tick` | 1 s | loud close-up single tick of a big mechanical clock, crisp metallic tock |
 | `blend-in/stamp` | 1 s | loud close-up heavy rubber stamp slammed hard onto a paper document on a wooden desk, deep solid thunk |
 | `blend-in/flash` | 0.8 s | vintage camera flash bulb pop with a mechanical shutter click, police mugshot photo |
+| `tall-tales/truth` | 1.2 s | loud close-up bright glockenspiel struck twice rising, a cheerful two-note correct-answer ding-ding, ringing out clean, starts instantly |
+| `tall-tales/fooled` | 1.5 s | comedic sad trombone wah-wah, a short descending slide trombone fail, one playful phrase, starts instantly |
 
 ### Processing and file specs
 
@@ -522,6 +526,16 @@ Use case: full-screen background for a detective-themed social deduction party g
 </details>
 
 <details>
+<summary><b>Tall Tales background</b> → <code>public/games/tall-tales/bg.webp</code></summary>
+
+References: none. Shipped with `process.py bg --cwebp 76`.
+
+```text
+Use case: full-screen background for a bluffing trivia party game about telling tall tales, landscape 16:9. A cozy old storyteller's den in the evening painted in gouache: a plain warm cream-and-mustard striped wallpaper wall, a stone fireplace with a low crackling fire at the lower left edge, tall crooked bookshelves stuffed with plain books at the far left (book spines plain, no lettering), a worn terracotta wingback armchair and a side table with a teacup at the far right, and above it a comically enormous mounted fish on a wooden plaque, the kind of trophy from a fisherman's exaggerated story. A warm standing lamp glow, a few framed pictures with simple painted landscapes. The large middle area stays calm and plain for interface panels. No people, no clutter in the middle, no lettering on any plaque, frame or book.
+```
+</details>
+
+<details>
 <summary><b>Orb Smash cover</b> → <code>public/games/orb-smash/cover.webp</code></summary>
 
 References: `art/reference/cast-sheet.png`, `public/games/orb-smash/bg.webp`
@@ -548,6 +562,16 @@ References: `art/reference/cast-sheet.png`, `art/reference/faker-sheet.png`
 
 ```text
 Use case: key art for a game card in a menu, landscape 16:9; it will be cropped to a wide strip, so keep all heads and faces inside the middle horizontal band with generous margins at top and bottom. A police lineup against a muted sage-green wall with plain horizontal height lines (no numbers, no signs): four characters from the first reference (the lanky man with the cap and red scarf, the bearded man in the blue beanie, the woman with the curly bun and mustard turtleneck, the old man with the white walrus mustache) stand shoulder to shoulder, and squeezed in the middle of them stands the Faker from the second reference in his trench coat, fedora and fake nose-glasses-mustache disguise, trying very hard to look innocent while all the others side-eye him suspiciously. A warm hanging lamp lights the scene. Funny, theatrical, waist-up framing.
+```
+</details>
+
+<details>
+<summary><b>Tall Tales cover</b> → <code>public/games/tall-tales/cover.webp</code></summary>
+
+References: `art/reference/cast-sheet.png`, `public/games/tall-tales/bg.webp`. The first try drew a clock with fake numerals and put three of the cast in the wrong clothes and hair; spelling out each garment and banning clocks, dials, books and signs fixed both.
+
+```text
+Use case: key art for a game card in a menu, landscape 16:9; it will be cropped to a wide strip, so keep all heads and faces inside the middle horizontal band with generous margins at top and bottom. In the cozy den with the mustard-striped wallpaper, fireplace and enormous mounted fish from the second reference image, the lanky man with the grey-brown flat cap, long nose, curled mustache, terracotta red scarf and tan coat from the first reference stands in front of the armchair telling an outrageous story, arms stretched impossibly wide to show the size of a fish, sly theatrical grin; the woman with the tall curly brown bun, cat-eye glasses and mustard turtleneck gives him a knowing sideways glance, the round bearded man with tiny round glasses and the slate blue beanie roars with laughter, and the bald old man with the white walrus mustache, sage green tweed jacket and teal bow tie squints at him with deep suspicion. Keep every character exactly as in the first reference. Each listener holds a phone. Funny, theatrical, waist-up framing. No clocks, dials, books or signs, no lettering or numerals anywhere.
 ```
 </details>
 

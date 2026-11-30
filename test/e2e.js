@@ -208,6 +208,40 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
   await ev('__console.menu()'); await sleep(400);
   check('leaving the game clears the private card on the phone', (await realCard()) === '');
 
+  // ---- Tall Tales: typed answers from the phone (config.entry), stacked answer buttons, scoring ----
+  await ev('__console.load("tall-tales")'); await sleep(400);
+  A.send({ t: 'button', button: 'start', down: true }); await sleep(400);
+  check('Tall Tales starts with the fact on every phone card', (await ev('__console.instance.phase')) === 'intro'
+    && await waitFor(async () => (await realCard()) === (await ev('__console.instance.fact.q')), 3000));
+  const truth = await ev('__console.instance.fact.a');
+  await ev('__console.instance.advance()'); await sleep(400);
+  check('write phase shows the text field on the real phone', (await ev('__console.instance.phase')) === 'write'
+    && await waitFor(async () => await pv('!document.getElementById("entry").classList.contains("hidden")'), 3000));
+  A.send({ t: 'text', text: '  ' + truth.toUpperCase() + '! ' }); await sleep(300);
+  check('typing the real answer is refused', !(await ev(`__console.instance.lies.has("${ids.Alice}")`)) && A.got.some(m => m.t === 'feedback' && m.tone === 'bad'));
+  A.send({ t: 'text', text: 'zorblax the third' });
+  C.send({ t: 'text', text: 'quintuple fondue' }); await sleep(300);
+  await pv(`(()=>{const f=document.getElementById('entryText');f.value='  purple   wallaby ';document.getElementById('entry').requestSubmit();return 1})()`);
+  check('when everyone has sent a lie, the answers go out as stacked buttons', await waitFor(async () => (await ev('__console.instance.phase')) === 'choose', 3000)
+    && (await ev('__console.instance.lies.get("' + ids.Real + '")')) === 'purple wallaby');
+  const labels = () => pv('[...document.querySelectorAll("#buttons button")].map(b=>b.textContent)');
+  await waitFor(async () => (await labels()).length > 0, 3000);
+  const choiceLabels = await labels();
+  check('the real phone lists every answer, truth included', choiceLabels.length === (await ev('__console.instance.choices.length')) && choiceLabels.includes(truth.toUpperCase())
+    && choiceLabels.includes('ZORBLAX THE THIRD') && (await pv('document.getElementById("buttons").classList.contains("stack")')), choiceLabels.join(' / '));
+  const idx = text => ev(`__console.instance.choices.findIndex(c=>c.text.toUpperCase()===${JSON.stringify(text.toUpperCase())})`);
+  A.send({ t: 'button', button: 'c:' + await idx('zorblax the third'), down: true }); await sleep(200);
+  check('picking your own lie is refused', !(await ev(`__console.instance.picks.has("${ids.Alice}")`)));
+  A.send({ t: 'button', button: 'c:' + await idx(truth), down: true });
+  C.send({ t: 'button', button: 'c:' + await idx('zorblax the third'), down: true });
+  await pv(`(b=>{b.dispatchEvent(new MouseEvent('mousedown'));b.dispatchEvent(new MouseEvent('mouseup'))})([...document.querySelectorAll('#buttons button')].find(b=>b.textContent===${JSON.stringify(truth.toUpperCase())}));1`);
+  check('when everyone has picked, the reveal starts', await waitFor(async () => (await ev('__console.instance.phase')) === 'reveal', 2000));
+  for (let i = 0; i < 6 && (await ev('__console.instance.phase')) === 'reveal'; i++) { await ev('__console.instance.advance()'); await sleep(100); }
+  const tt = await ev('Object.fromEntries([...__console.players.values()].filter(p=>p.id!=="local").map(p=>[p.name,p.game.score]))');
+  check('finding the truth +500, fooling a friend +250', (await ev('__console.instance.phase')) === 'scores' && tt.Alice === 750 && tt.Cara === 0 && tt.Real === 500, JSON.stringify(tt));
+  check('the reveal hides the text field again', await waitFor(async () => await pv('document.getElementById("entry").classList.contains("hidden")'), 2000));
+  await ev('__console.menu()'); await sleep(300);
+
   // ---- laptop controls ----
   const key = (code, up = true) => ev(`dispatchEvent(new KeyboardEvent('keydown',{code:'${code}'}));${up ? `dispatchEvent(new KeyboardEvent('keyup',{code:'${code}'}));` : ''}1`);
   await key('Escape'); await sleep(200);

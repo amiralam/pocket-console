@@ -30,6 +30,7 @@ A phone with no live socket and no HTTP poll for 8 s is removed.
 | `motion` | `ax, ay, az` (m/s²), `ra, rb, rg` (°/s) | `motion` input, ~40 Hz |
 | `button` | `button` (id from config), `down` true/false | the game's buttons |
 | `recenter` | none | the player tapped Re-center |
+| `text` | `text` (trimmed, at most `entry.max` characters) | the player sent the text field (`entry` in the config) |
 | `name` | `name` | handled by the server, comes back as a `join` |
 
 The server drops `players`, `join`, `leave` and `replaced` from phones, since those are server-only control messages. It passes any other `t` through unchanged. **A new input type needs a change in `phone.html` only**, never in `server.js`.
@@ -61,6 +62,9 @@ Messages the phone understands: `config`, `feedback {text, tone: good|bad|info}`
   buttons: [{ id: 'a', label: 'A' }],  // optional color: '#rrggbb' for meaning, never a player color
   choice: true,                  // optional: the buttons are a one-of-N pick (an answer, a vote);
                                  // the phone keeps the last pick highlighted until the next config
+  stack: true,                   // optional: one button per row, sized for a few words (typed answers)
+  entry: { placeholder: 'Your answer', max: 40, label: 'Send' }, // optional: a text field and a Send button;
+                                 // it starts empty each time a config turns it on, and keeps its text while it stays on
   pointer: { rangeX: 28, rangeY: 20 },         // optional tuning, degrees to screen edge
   swing: { acc: 14, rot: 480, cooldown: 380 }, // optional; lower = more sensitive
   tilt: { range: 30 },                         // optional, degrees for full tilt
@@ -69,7 +73,7 @@ Messages the phone understands: `config`, `feedback {text, tone: good|bad|info}`
 
 Button ids of the form `p:<playerId>` pick a player. The phone marks the one that is itself as "YOU" and disables it.
 
-The phone picks its layout from the config. Pointer, swing or tilt make the pad a big aim or tilt field. A `card` makes the private card the hero. Buttons alone fill the bottom of the screen. Button rows size themselves by count: 1 is a wide bar, 2 are side by side, 3 sit in a row (or stack when `choice` is set, so no name gets a bigger target), and 4 make a 2×2 grid.
+The phone picks its layout from the config. Pointer, swing or tilt make the pad a big aim or tilt field. A `card` makes the private card the hero, with the text field (if any) right under it. Buttons alone fill the bottom of the screen. Button rows size themselves by count: 1 is a wide bar, 2 are side by side, 3 sit in a row (or stack when `choice` is set, so no name gets a bigger target), and 4 make a 2×2 grid.
 
 In the main menu the platform sends three buttons, `prev`, `play` and `next`, so players can pick a game from their phones.
 

@@ -5,7 +5,7 @@
 // Platform features used: private per-phone cards (api.card), per-phase phone layouts (api.setConfig), tilt, swing, buttons.
 
 import { PROMPTS } from './prompts.js';
-import { deal, shuffle } from './deck.js';
+import { deal, shuffle } from '../../console/deck.js';
 
 const T = { brief: 7, discuss: 60, vote: 25, verdict: 7, caseover: 8 };
 const ROUNDS_PER_CASE = 3;

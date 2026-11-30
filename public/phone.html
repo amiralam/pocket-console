@@ -216,6 +216,17 @@
     border-style: dashed; border-color: var(--ink-dim); }
   #buttons button.self::after { content: 'that\2019s you'; font: 700 19px/1 var(--hand); letter-spacing: 0; padding: 3px 10px 4px; rotate: 3deg; }
   #ctrl.link-bad #buttons { opacity: .35; pointer-events: none; }
+  /* stacked: one answer per row, sized for a few words of text (config.stack) */
+  #buttons.stack { grid-template-columns: 1fr !important; grid-auto-rows: minmax(54px, auto); height: auto; gap: 10px; }
+  #buttons.stack button { min-height: 54px; padding: 10px 14px; font-size: clamp(17px, 4.8vw, 21px); line-height: 1.2; border-radius: 14px; --lift: 4px; overflow-wrap: anywhere; }
+  #buttons.stack button.picked { padding: 10px 104px 10px 14px; transform: translateY(3px); }
+  #buttons.stack button.picked::after { top: 50%; translate: 0 -50%; }
+
+  /* text entry (config.entry): a paper field and a send button, under the private card */
+  #entry { display: flex; gap: 10px; width: 100%; margin-bottom: 14px; }
+  #entry input { flex: 1; min-width: 0; padding: 13px 14px; font-size: 18px; }
+  #entry button { flex: none; min-width: 84px; padding: 0 16px; border-radius: 14px; font: 800 19px var(--serif); --lift: 4px; }
+  #ctrl.link-bad #entry button { opacity: .35; pointer-events: none; }
 
   /* ---------- layouts per mode (set from the game's config + card) ---------- */
   /* motion: the pad is the hero (aim field / tilt well); title top-left, hint as a caption that fades */
@@ -322,6 +333,7 @@
     <div id="feedback" aria-live="polite"></div>
     <div id="stack">
       <div id="card" class="hidden" role="status"><div class="ct"></div><div class="cx"></div><div class="cs"></div></div>
+      <form id="entry" class="hidden" autocomplete="off"><input id="entryText" autocomplete="off" enterkeyhint="send" aria-label="Your answer"><button id="entrySend" type="submit">Send</button></form>
       <div id="viz" class="hidden" aria-hidden="true"><div class="ring"></div><div class="well"></div><div id="bubble"></div></div>
       <div id="title">Connecting...</div>
       <div id="hint"></div>
@@ -487,7 +499,7 @@
 
   function applyConfig(c) {
     if (!c || c.v === cfg.v) return;
-    const sameGame = c.game === cfg.game;
+    const sameGame = c.game === cfg.game, hadEntry = !!cfg.entry;
     cfg = { inputs: [], buttons: [], ...c };
     $('title').textContent = cfg.title || '';
     $('hint').textContent = cfg.hint || '';
@@ -507,6 +519,7 @@
     const list = cfg.buttons || [];
     box.dataset.n = list.length > 4 ? 'many' : String(list.length);
     box.classList.toggle('choice', !!cfg.choice);
+    box.classList.toggle('stack', !!cfg.stack);
     box.classList.remove('has-pick');
     for (const b of list) {
       const el = document.createElement('button');
@@ -528,9 +541,32 @@
       box.appendChild(el);
     }
     markSelf();
+    applyEntry(hadEntry);
     updateMode();
     calib = null; // re-center on the next sensor reading for the new game
   }
+
+  // Text entry: config.entry = { placeholder, max, label }. Sends { t: 'text', text } on Send or Enter.
+  // The field keeps what was typed while the entry stays on (so a refused answer can be fixed), and starts
+  // empty each time a config turns it on.
+  function applyEntry(hadEntry) {
+    const e = cfg.entry, form = $('entry'), field = $('entryText');
+    form.classList.toggle('hidden', !e);
+    if (!e) { if (document.activeElement === field) field.blur(); return; }
+    field.maxLength = Math.max(1, Math.min(200, +e.max || 40));
+    field.placeholder = e.placeholder || 'Type here';
+    $('entrySend').textContent = e.label || 'Send';
+    if (!hadEntry) field.value = '';
+  }
+  $('entry').addEventListener('submit', e => {
+    e.preventDefault();
+    const field = $('entryText'), text = field.value.replace(/\s+/g, ' ').trim();
+    if (!text) { field.focus(); return; }
+    lastPress = performance.now();
+    send({ t: 'text', text: text.slice(0, field.maxLength) });
+    field.blur(); // closes the keyboard so the card and the laptop's reply are visible
+    if (navigator.vibrate) navigator.vibrate(10);
+  });
 
   let lastFlash = 0;
   function feedback({ text = '', tone = 'good' }) {
