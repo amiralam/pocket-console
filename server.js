@@ -51,7 +51,7 @@ function ensureCert(ip) {
     execFileSync('openssl', [
       'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
       '-keyout', keyPath, '-out', certPath, '-days', '365',
-      '-subj', '/CN=motion-console.local',
+      '-subj', '/CN=pocket-console.local',
       '-addext', `subjectAltName=IP:${ip},IP:127.0.0.1,DNS:localhost`,
     ], { stdio: 'ignore' });
     fs.writeFileSync(ipPath, ip);
@@ -240,7 +240,7 @@ attachWS(httpsServer);
 
 httpServer.listen(HTTP_PORT, () => {
   httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
-    console.log('\n  MOTION CONSOLE is running\n');
+    console.log('\n  POCKET CONSOLE is running\n');
     console.log(`  1. On this laptop open:   http://localhost:${HTTP_PORT}`);
     console.log(`  2. On your iPhone open:   ${PHONE_URL}`);
     console.log('     (or scan the QR code on the screen; phone and laptop on the same network)');
