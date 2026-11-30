@@ -1,41 +1,15 @@
 // Wisecracks rules: pure functions, no globals, rnd injectable, so test/wisecracks.mjs can run them in Node.
 
 import { shuffle } from '../../console/deck.js';
+import { mask, tidy } from '../../console/words.js';
 
 export const MAX_ANSWER = 45;  // characters for a round answer; fits two lines on a phone button
 export const MAX_TRICK = 30;   // characters for each of the three answers in the Hat Trick
 export const TRICK = 3;        // answers each player writes in the Hat Trick, and votes each player gives
 export const PTS = { vote: 100, win: 100, sweep: 200, trick: 200 }; // vote, win and sweep times the round number
 
-// The family filter. It is a floor, not a guarantee: the host can also hide any answer by clicking it.
-// - WORDS are hidden as whole words only, because they are also parts of innocent words ("prick" in "prickly").
-// - STEMS are hidden wherever they appear in a word ("shithead"), except in the SAFE words that contain them.
-// - Look-alike spellings are caught too: "f.u.c.k", "f u c k", "sh1t", "$hit".
-const WORDS = ['ass', 'arse', 'asshole', 'arsehole', 'bastard', 'bollocks', 'cock', 'dick', 'dickhead', 'piss', 'prick', 'pussy',
-  'fag', 'fags', 'spic', 'kike', 'tranny', 'paki', 'coon'];
-const STEMS = ['fuck', 'shit', 'cunt', 'bitch', 'wank', 'twat', 'slut', 'whore', 'nigg', 'faggot', 'retard'];
-const SAFE = ['scunthorpe', 'shiitake', 'shitake', 'swank', 'snigg', 'niggl', 'niggard', 'retardant'];
-const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
-const letters = w => [...w.toLowerCase()].map(c => LEET[c] ?? c).join('').replace(/[^a-z]/g, '');
-function rude(w) {
-  const l = letters(w);
-  if (!l) return false;
-  if (WORDS.includes(l)) return true;
-  return STEMS.some(st => l.includes(st)) && !SAFE.some(ok => l.includes(ok));
-}
-// "S***": the first letter stays, the other letters and digits become stars, punctuation stays.
-const star = w => { let first = true; return w.replace(/[\p{L}\p{N}@$!]/gu, c => (first ? (first = false, c) : '*')); };
-
-// Masks rude words in text that has already been tidied.
-export function mask(text) {
-  // a word spelled out one letter at a time: "f u c k", "s-h-i-t"
-  text = text.replace(/(?<![\p{L}\p{N}])(?:[\p{L}\p{N}@$](?:[ .\-_*]+|$)){3,}/gu, run => rude(run) ? star(run.trimEnd()) + run.slice(run.trimEnd().length) : run);
-  return text.replace(/[^\s]+/g, w => (rude(w) ? star(w) : w));
-}
-
-// What a player typed, tidied: single spaces, no control characters, at most `max` characters. Not masked.
-export const tidy = (text, max = MAX_ANSWER) =>
-  String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+// The family filter and tidying live in the console (public/console/words.js), shared with Crossed Wires.
+// The host can also hide any answer by clicking it.
 
 // What a player typed, ready to show: tidied and masked.
 export const clean = (text, max = MAX_ANSWER) => mask(tidy(text, max));

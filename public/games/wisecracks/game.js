@@ -11,7 +11,8 @@
 
 import { PROMPTS, TRICKS } from './prompts.js';
 import { drawSaved, shuffle } from '../../console/deck.js';
-import { MAX_ANSWER, MAX_TRICK, TRICK, PTS, tidy, mask, pairUp, scoreMatch, needsVote, tallyTrick, canTrickVote } from './rules.js';
+import { mask, tidy } from '../../console/words.js';
+import { MAX_ANSWER, MAX_TRICK, TRICK, PTS, pairUp, scoreMatch, needsVote, tallyTrick, canTrickVote } from './rules.js';
 
 const MIN_PLAYERS = 3;
 const ROUNDS = 2; // head-to-head rounds before the Hat Trick
@@ -83,17 +84,16 @@ export default {
       sweep: api.sound('sound/sweep.mp3'),
       final: api.sound('sound/final.mp3'),
     };
-    const chord = (root, steps, gap, vol = 0.16, delay = 0) => steps.forEach((s, i) => audio.tone(root * 2 ** (s / 12), 0.3, 'triangle', vol, null, delay + i * gap));
     const play = {
       deal: () => snd.deal.play({ vol: 0.8 }) || (audio.tone(440, 0.15, 'triangle', 0.2), audio.tone(660, 0.2, 'triangle', 0.2, null, 0.12)),
       go: () => snd.go.play({ vol: 0.6 }) || audio.tone(880, 0.25, 'square', 0.12),
       pencil: (k = 0) => snd.pencil.play({ vol: 0.5, rate: 1 + k * 0.06 }) || audio.tone(600 + k * 60, 0.06, 'sine', 0.12),
       tick: () => snd.tick.play({ vol: 0.7 }) || audio.tone(1000, 0.06, 'square', 0.1),
       stamp: () => snd.stamp.play({ vol: 0.9 }) || audio.noise(0.12, 0.5, 'lowpass', 400),
-      win: () => snd.win.play({ vol: 0.7 }) || chord(523, [0, 4, 7], 0.08, 0.14, 0.1),
-      sweep: () => snd.sweep.play({ vol: 0.8 }) || chord(523, [0, 4, 7, 12, 16], 0.07, 0.16, 0.1),
+      win: () => snd.win.play({ vol: 0.7 }) || audio.chord(523, [0, 4, 7], 0.08, 0.14, 0.1),
+      sweep: () => snd.sweep.play({ vol: 0.8 }) || audio.chord(523, [0, 4, 7, 12, 16], 0.07, 0.16, 0.1),
       jinx: () => audio.tone(420, 0.4, 'triangle', 0.15, 200, 0.1),
-      final: () => snd.final.play({ vol: 0.9 }) || chord(392, [0, 4, 7, 12], 0.1, 0.18),
+      final: () => snd.final.play({ vol: 0.9 }) || audio.chord(392, [0, 4, 7, 12], 0.1, 0.18),
     };
 
     // ---------- phones ----------
@@ -303,7 +303,7 @@ export default {
       const press = m.t === 'button' && m.down;
       if (!isPhone(p)) { // laptop = host
         if (m.t === 'aim') pointer = { x: (m.x + 1) / 2 * api.W, y: (m.y + 1) / 2 * api.H };
-        else if (m.t === 'swing' && pointer) { const hit = hits.find(h => pointer.x >= h.x && pointer.x <= h.x + h.w && pointer.y >= h.y && pointer.y <= h.y + h.h); if (hit) toggleHide(hit); }
+        else if (m.t === 'swing' && pointer) { const hit = ui.hit(hits, pointer); if (hit) toggleHide(hit); }
         else if (press && (phase === 'lobby' || phase === 'final')) startGame(); else if (press) advance();
         return;
       }
@@ -375,35 +375,12 @@ export default {
       ui.text(label, g + w / 2, g * 0.6 + bar / 2, 'caption', { color: mult() > 1 ? A() : COLORS.dim });
     }
 
-    // The prompt on a paper card.
-    function promptCard(text, y, role = 'title') {
-      const W = api.W, w = Math.min(W * 0.8, 1400), pad = ui.gutter * 0.8;
-      const lines = ui.lines(text, role, w - pad * 2), size = ui.type(role), h = lines * size * 1.2 + pad * 1.6;
-      ui.panel(W / 2 - w / 2, y, w, h, { r: 22 * Math.max(0.6, ui.u) });
-      ui.text(text, W / 2, y + h / 2, role, { wrap: true, maxW: w - pad * 2, lh: 1.2 });
-      return { y, h };
-    }
-
-    // A rubber stamp: solid ink, or an outline in the accent.
-    function stamp(label, x, y, s, o = {}) {
-      if (s <= 0) return;
-      const sh = o.h || clamp(api.H * 0.07, 46, 80), font = { size: sh * 0.52, weight: 900, tracking: 0.12 }, sw = ui.measure(label, 'title', font) + sh * 1.1;
-      ctx.save();
-      ctx.translate(x, y); ctx.rotate(o.rot ?? -0.06);
-      const z = 1.6 - 0.6 * ui.ease.back(s); ctx.scale(z, z); ctx.globalAlpha = clamp(s * 3, 0, 1);
-      ctx.beginPath(); ctx.roundRect(-sw / 2, -sh / 2, sw, sh, 8);
-      if (o.solid) { ctx.fillStyle = COLORS.ink; ctx.fill(); }
-      else { ctx.fillStyle = COLORS.paper; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = A(); ctx.stroke(); ctx.beginPath(); ctx.roundRect(-sw / 2 + 7, -sh / 2 + 7, sw - 14, sh - 14, 4); ctx.lineWidth = 1.5; ctx.stroke(); }
-      ui.text(label, 0, 2, 'title', { ...font, color: o.solid ? COLORS.paper : A() });
-      ctx.restore();
-    }
-
     function strip(o = {}) { ui.playerStrip(inGame(), { score: p => P(p).score, ...o }); }
 
     // The two answers side by side. In the result, each shows its author, its voters and its points.
     function drawMatch(el, result) {
       const W = api.W, H = api.H, m = match(), res = m.res, kind = res?.kind;
-      const f = promptCard(m.prompt, clamp(H * 0.13, 70, 150), 'heading');
+      const f = ui.promptCard(m.prompt, clamp(H * 0.13, 70, 150), { role: 'heading' });
       const gap = clamp(W * 0.05, 40, 110), w = Math.min((W * 0.86 - gap) / 2, 760), h = clamp(H * 0.26, 150, 280);
       const y = f.y + f.h + clamp(H * 0.09, 50, 100), ar = clamp(H * 0.035, 20, 36);
       ui.text('VS', W / 2, y + h / 2, 'title', { color: A(), weight: 900 });
@@ -433,10 +410,10 @@ export default {
         });
         const pts = res.pts[side], kp = clamp((el - 1) / 0.35, 0, 1);
         if (kp > 0) ui.text(pts ? `+${pts}` : kind === 'vote' ? 'no votes' : '', cx, ay + ar + ui.type('heading') * 0.9, 'hand', { size: ui.type('heading') * 1.1, color: pts ? COLORS.fg : COLORS.dim, alpha: kp });
-        if (won) stamp(kind === 'forfeit' ? 'BY FORFEIT' : res.sweep ? 'CLEAN SWEEP' : 'WINNER', cx + w * 0.22, y + h * 0.02, (el - 1.3) / 0.3, { solid: res.sweep });
+        if (won) ui.stamp(kind === 'forfeit' ? 'BY FORFEIT' : res.sweep ? 'CLEAN SWEEP' : 'WINNER', cx + w * 0.22, y + h * 0.02, (el - 1.3) / 0.3, { solid: res.sweep, accent: A() });
       });
       if (kind === 'jinx') {
-        stamp('JINX', W / 2, y + h / 2, (el - 0.8) / 0.3, { h: clamp(H * 0.1, 60, 110), rot: -0.08 });
+        ui.stamp('JINX', W / 2, y + h / 2, (el - 0.8) / 0.3, { h: clamp(H * 0.1, 60, 110), rot: -0.08, accent: A() });
         ui.text('Same answer twice. Nobody scores.', W / 2, y + h + clamp(H * 0.16, 80, 160), 'heading', { color: COLORS.dim, alpha: clamp((el - 1.2) / 0.4, 0, 1) });
       }
       if (kind === 'empty') ui.text(m.answers.some(Boolean) ? 'Both answers hidden. Nobody scores.' : 'Nobody answered this one.', W / 2, y + h + clamp(H * 0.16, 80, 160), 'heading', { color: COLORS.dim });
@@ -445,9 +422,9 @@ export default {
     // The Hat Trick entries: a grid of cards, each with its letter and three answers. After the vote they unmask.
     function drawEntries(el, reveal) {
       const W = api.W, H = api.H, n = trick.entries.length;
-      if (!n) return promptCard(trick.prompt, clamp(H * 0.3, 160, 300));
+      if (!n) return ui.promptCard(trick.prompt, clamp(H * 0.3, 160, 300));
       const cols = n > 2 ? 2 : n, rows = Math.ceil(n / cols);
-      const f = promptCard(trick.prompt, clamp(H * 0.12, 64, 140), 'heading');
+      const f = ui.promptCard(trick.prompt, clamp(H * 0.12, 64, 140), { role: 'heading' });
       const gap = clamp(W * 0.02, 16, 34), top = f.y + f.h + gap * 1.6, bottom = H - clamp(H * 0.16, 90, 150);
       const w = Math.min((W * 0.86 - gap * (cols - 1)) / cols, 820), h = Math.min((bottom - top - gap * (rows - 1)) / rows, 300);
       const x0 = W / 2 - (cols * w + (cols - 1) * gap) / 2, ar = clamp(h * 0.16, 18, 34);
@@ -582,7 +559,7 @@ export default {
         } else if (phase === 'write' || phase === 'trickWrite') {
           ui.timer(phaseLen - el, phaseLen, { accent: A(), warnAt: 10 });
           const k = ui.ease.out(el / 0.5);
-          if (phase === 'trickWrite') promptCard(trick.prompt, clamp(H * 0.2, 110, 200));
+          if (phase === 'trickWrite') ui.promptCard(trick.prompt, clamp(H * 0.2, 110, 200));
           else ui.text('Answer your prompts', cx, H * 0.3, 'display', { color: A(), alpha: k });
           ui.text(phase === 'trickWrite' ? `Write ${TRICK} answers on your phone, one at a time` : 'Each prompt went to two of you. Be funnier than the other one.',
             cx, H * (phase === 'trickWrite' ? 0.52 : 0.3) + ui.type('display') * 0.9, 'heading', { alpha: k, shadow: true, wrap: true, maxW: W * 0.8 });

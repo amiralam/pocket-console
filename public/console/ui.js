@@ -376,6 +376,41 @@ export function createUI(ctx, view) {
       return { y, h };
     },
 
+    // A question or prompt on a paper card across the middle of the screen, with an optional caption above it.
+    // o: {role, label}. Returns {y, h}.
+    promptCard(text, y, o = {}) {
+      const role = o.role || 'title', w = Math.min(W() * 0.8, 1400), pad = ui.gutter * 0.8;
+      const h = ui.lines(text, role, w - pad * 2) * ui.type(role) * 1.2 + pad * 1.6;
+      if (o.label) ui.text(o.label, W() / 2, y - ui.type('caption') * 0.9, 'caption', { color: COLORS.dim });
+      ui.panel(W() / 2 - w / 2, y, w, h, { r: 22 * Math.max(0.6, ui.u) });
+      ui.text(text, W() / 2, y + h / 2, role, { wrap: true, maxW: w - pad * 2, lh: 1.2 });
+      return { y, h };
+    },
+
+    // A rubber stamp landing: s runs 0..1 over the landing (nothing drawn at 0 or below). Solid ink, or an
+    // outline in o.accent. o: {accent, solid, h, rot}
+    stamp(label, x, y, s, o = {}) {
+      if (s <= 0) return;
+      const accent = o.accent || COLORS.ink, sh = o.h || clamp(H() * 0.07, 46, 80);
+      const font = { size: sh * 0.52, weight: 900, tracking: 0.12 }, sw = ui.measure(label, 'title', font) + sh * 1.1;
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(o.rot ?? -0.06);
+      const z = 1.6 - 0.6 * ease.back(s); ctx.scale(z, z); ctx.globalAlpha = clamp(s * 3, 0, 1);
+      ctx.beginPath(); ctx.roundRect(-sw / 2, -sh / 2, sw, sh, 8);
+      if (o.solid) { ctx.fillStyle = COLORS.ink; ctx.fill(); }
+      else {
+        ctx.fillStyle = COLORS.paper; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = accent; ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-sw / 2 + 7, -sh / 2 + 7, sw - 14, sh - 14, 4); ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      ui.text(label, 0, 2, 'title', { ...font, color: o.solid ? COLORS.paper : accent });
+      ctx.restore();
+    },
+
+    // The first of `rects` ({x, y, w, h, ...}) under the point, or undefined. For the host's mouse clicks.
+    hit(rects, pt) {
+      return pt ? rects.find(r => pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) : undefined;
+    },
+
     // Title block for a game's lobby, centered in the safe area on a paper card.
     // o: {title, tagline, status, statusColor, statusAlpha, accent, y}
     lobby(o) {

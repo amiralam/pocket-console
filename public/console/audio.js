@@ -1,6 +1,6 @@
 // Sound for the console, shared by the platform and every game. Silent until unlock() runs inside a
 // click or key press (a browser rule). Three layers:
-//   tone() / noise()  a tiny synth, always there; games use it as the fallback when a file is missing
+//   tone() / noise() / chord()  a tiny synth, always there; games use it as the fallback when a file is missing
 //   sound(url)        a sample: fetched and decoded right away (before unlock, with an offline context).
 //                     .play() returns false while it is not ready, so `snd.play() || audio.tone(...)`
 //                     always makes a sound.
@@ -61,6 +61,11 @@ export function createAudio() {
     if (f2) f.frequency.exponentialRampToValueAtTime(f2, t + dur);
     const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(f); f.connect(g); g.connect(master); src.start(t);
+  }
+
+  // A rising arpeggio: `steps` are semitones above `root`, played `gap` seconds apart. A fanfare fallback.
+  function chord(root, steps, gap, vol = 0.16, delay = 0) {
+    steps.forEach((s, i) => tone(root * 2 ** (s / 12), 0.3, 'triangle', vol, null, delay + i * gap));
   }
 
   // ---------- files ----------
@@ -184,7 +189,7 @@ export function createAudio() {
   }
 
   return {
-    unlock, tone, noise, sound, play, music, musicLevel, toggleMusic, stopEffects,
+    unlock, tone, noise, chord, sound, play, music, musicLevel, toggleMusic, stopEffects,
     get ready() { return !!ac; },
     get musicOn() { return musicOn; },
     get song() { return song?.url ?? null; }, // for tests: the track playing now

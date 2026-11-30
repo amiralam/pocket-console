@@ -2,7 +2,8 @@
 // Usage: npm test (runs this before the end-to-end test)
 
 import { PROMPTS, TRICKS } from '../public/games/wisecracks/prompts.js';
-import { MAX_ANSWER, TRICK, PTS, clean, tidy, answerKey, pairUp, scoreMatch, needsVote, tallyTrick, canTrickVote } from '../public/games/wisecracks/rules.js';
+import { MAX_ANSWER, TRICK, PTS, clean, answerKey, pairUp, scoreMatch, needsVote, tallyTrick, canTrickVote } from '../public/games/wisecracks/rules.js';
+import { tidy } from '../public/console/words.js';
 
 const results = [];
 function check(name, ok, detail = '') { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); }
@@ -23,7 +24,7 @@ check('the family filter masks strong words but not words that contain them', cl
 check('the filter catches strong words inside longer words and look-alike spellings', clean('shithead fuckface f.u.c.k sh1t f u c k it') === 's******* f******* f.*.*.* s*** f * * * it', clean('shithead fuckface f.u.c.k sh1t f u c k it'));
 const innocent = 'a prickly cocktail, a shiitake, an assassin in Sussex, flame retardant, a snigger and the Dickens';
 check('words that only contain a strong word pass', clean(innocent, 999) === innocent, clean(innocent, 999));
-check('tidy keeps what was typed, unmasked', tidy('  oh   shit ') === 'oh shit');
+check('tidy keeps what was typed, unmasked', tidy('  oh   shit ', MAX_ANSWER) === 'oh shit');
 check('a jinx is spotted through case, punctuation and a leading article', answerKey('The Banana!') === answerKey('banana') && answerKey('banana') !== answerKey('bananas'));
 check('emoji and punctuation are real answers', answerKey('🙂🙂') && answerKey('?!') && answerKey('🙂') !== answerKey('🙃') && !answerKey('   '));
 check('two different strong words are not a jinx, though both mask to the same stars', clean('shit') === clean('slut') && needsVote(['shit', 'slut']));
