@@ -5,7 +5,7 @@
 // Platform features used: private per-phone cards (api.card), per-phase phone layouts (api.setConfig), tilt, swing, buttons.
 
 import { PROMPTS } from './prompts.js';
-import { deal, shuffle } from '../../console/deck.js';
+import { drawSaved, shuffle } from '../../console/deck.js';
 
 const T = { brief: 7, discuss: 60, vote: 25, verdict: 7, caseover: 8 };
 const ROUNDS_PER_CASE = 3;
@@ -34,14 +34,6 @@ const TYPES = {
 // Round types and prompts are dealt like decks of cards, saved in localStorage so a reload or a
 // server restart does not bring the same prompts back. The type deck never deals one type twice in a row.
 const DECKS = 'blend-in.decks';
-let decks = {}; // in-memory copy, used as is when localStorage is unavailable
-function draw(key, ids) {
-  try { const saved = JSON.parse(localStorage.getItem(DECKS)); if (saved && typeof saved === 'object' && !Array.isArray(saved)) decks = saved; } catch {}
-  const r = deal(decks[key], ids);
-  decks[key] = r.deck;
-  try { localStorage.setItem(DECKS, JSON.stringify(decks)); } catch {}
-  return r.id;
-}
 
 export default {
   config: {
@@ -94,7 +86,12 @@ export default {
     // synth fallback until its file loads.
     const MUSIC_LEVEL = { discuss: 0.4, vote: 0.4, verdict: 0.3, caseover: 0.6, final: 0.45 };
     api.music('sound/music.mp3');
-    const snd = Object.fromEntries(['deal', 'answer', 'discuss', 'vote', 'tick', 'stamp', 'flash', 'caught', 'escaped', 'final'].map(n => [n, api.sound(`sound/${n}.mp3`)]));
+    const snd = {
+      ...Object.fromEntries(['answer', 'discuss', 'flash', 'caught', 'escaped', 'final'].map(n => [n, api.sound(`sound/${n}.mp3`)])),
+      // paper-and-pencil foley shared with other games
+      deal: api.sound('/console/sound/deal.mp3'), vote: api.sound('/console/sound/check.mp3'),
+      tick: api.sound('/console/sound/clock.mp3'), stamp: api.sound('/console/sound/stamp.mp3'),
+    };
     let reveal = { votes: 0, stamped: true }; // verdict sounds already played, so they follow the drawing
 
     // Same timing as the verdict drawing: each vote drops with a pencil tick, then the stamp lands
@@ -129,8 +126,8 @@ export default {
 
     function startRound() {
       round++;
-      type = draw('types', Object.keys(TYPES));
-      prompt = draw(type, PROMPTS[type]);
+      type = drawSaved(DECKS, 'types', Object.keys(TYPES));
+      prompt = drawSaved(DECKS, type, PROMPTS[type]);
       answers.clear(); ready.clear(); votes.clear(); roundResult = null;
       for (const p of inGame()) p.game.shakeSum = 0;
       go('brief', T.brief);

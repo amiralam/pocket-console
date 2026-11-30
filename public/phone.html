@@ -187,7 +187,7 @@
   #card .ct { padding: 0 18px; font: 700 12.5px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-dim); }
   #card .ct:empty { display: none; }
   #card .cx { padding: 0 18px; margin-top: 6px; font: 700 clamp(24px, 6.6vw, 30px)/1.16 var(--serif); font-variation-settings: "SOFT" 50;
-    letter-spacing: -.01em; color: var(--ink); text-wrap: pretty; }
+    letter-spacing: -.01em; color: var(--ink); text-wrap: pretty; white-space: pre-line; }
   #card .cs { margin: 12px 18px 0; padding-top: 10px; border-top: 1.5px dashed rgba(42,36,32,.32);
     font: 600 16px/1.35 var(--sans); color: var(--ink); }
   #card .cs:empty { display: none; }
@@ -242,6 +242,8 @@
   #ctrl[data-mode="card"] #title { order: -1; font: 700 14px/1.3 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 12px; }
   #ctrl[data-mode="card"] #viz { --vz: min(46vw, 22vh); margin: 16px 0 14px; } /* the swing ring reaches 12px past the box */
   #ctrl[data-mode="card"] #hint.dup, #ctrl[data-mode="card"] #title.dup { display: none; }
+  /* a card with wait: this phone sits the moment out, so the controls and the hint about them go away */
+  #ctrl.waiting #entry, #ctrl.waiting #buttons, #ctrl.waiting #title, #ctrl.waiting #hint { display: none; }
   #ctrl[data-mode="card"] #feedback { top: auto; bottom: 18px; }
 
   /* short screens (iPhone SE, Safari with its bars): tighter card and pad so a 4-name vote still fits */
@@ -470,8 +472,9 @@
     el.textContent = v;
     if (old !== '' && String(v) !== old && v !== '') replay(el, 'bump');
   }
-  function card({ title = '', text = '', sub = '' } = {}) {
+  function card({ title = '', text = '', sub = '', wait = false } = {}) {
     const el = $('card');
+    $('ctrl').classList.toggle('waiting', !!text && !!wait);
     const fresh = text && el.querySelector('.cx').textContent !== text;
     el.classList.toggle('hidden', !text);
     if (fresh) replay(el, 'in'); // materialize only when the content really changes, not on re-sends

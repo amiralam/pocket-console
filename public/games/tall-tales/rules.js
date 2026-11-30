@@ -79,6 +79,24 @@ export function scoreRound(choices, picks, mult = 1) {
   return pts;
 }
 
+// How many friends a lie fooled: the players who picked it, minus its own authors (they cannot pick it anyway).
+export const fooledCount = (choice, pickerIds) => pickerIds.filter(id => !choice.authors.includes(id)).length;
+
+// The rounds of a game: fact rounds and one round about each player who answered a question about themselves,
+// mixed evenly and starting with a fact, then the final. Fewer players means more fact rounds, so a game always
+// has at least `minRounds` rounds before the final.
+// Returns [{kind: 'fact'} | {kind: 'about', who: playerId} | {kind: 'final'}].
+export function planRounds(aboutIds, minFacts = 3, minRounds = 5) {
+  const facts = Math.max(minFacts, minRounds - aboutIds.length), about = aboutIds.length, plan = [];
+  let f = 0, a = 0;
+  while (f < facts || a < about) {
+    if (a >= about || (f < facts && f / facts <= a / about)) { plan.push({ kind: 'fact' }); f++; }
+    else plan.push({ kind: 'about', who: aboutIds[a++] });
+  }
+  plan.push({ kind: 'final' });
+  return plan;
+}
+
 // The order answers are revealed in: every lie somebody picked (in list order), then the truth.
 export function revealOrder(choices, picks) {
   const picked = new Set([...picks].map(([, i]) => i));

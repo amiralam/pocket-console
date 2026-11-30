@@ -60,7 +60,8 @@ Check what already exists (`ls public/games/<id> public/console`). If the game f
 
 Reuse the shared console assets instead of making near copies:
 - the crown, trophy and sparkle;
-- `/console/sound/go.mp3` (the start whistle) and `/console/sound/count.mp3` (the countdown knock).
+- `/console/sound/go.mp3` (the start whistle) and `/console/sound/count.mp3` (the countdown knock);
+- `/console/sound/deal.mp3` (cards dealt), `check.mp3` (a pencil tick), `clock.mp3` (a clock tick) and `stamp.mp3` (a rubber stamp).
 
 Respect what depends on what, and run the rest in parallel:
 - A new character comes before anything that shows it.

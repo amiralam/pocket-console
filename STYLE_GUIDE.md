@@ -374,12 +374,12 @@ These are the prompts that shipped:
 | `star-roll/star` | 0.6 s | single bright twinkle ping, like a small glass bell struck once, a star sparkle, short and clean |
 | `star-roll/dash` | 0.5 s | quick burst of a glass marble rolling fast across a sheet of paper, short whoosh |
 | `star-roll/bump` | 1 s | loud close-up clack of a heavy glass marble striking a wooden ruler, sharp bright knock |
-| `blend-in/deal` | 1 s | a few playing cards dealt quickly onto a wooden table, crisp paper flicks |
+| `console/deal` | 1 s | a few playing cards dealt quickly onto a wooden table, crisp paper flicks |
 | `blend-in/answer` | 1.5 s | loud brass hotel reception desk bell struck once, bright clear ding ringing out |
 | `blend-in/discuss` | 0.7 s | a detective's paper notepad flipped open, single page flip |
-| `blend-in/vote` | 0.5 s | pencil quickly ticking a checkbox on paper, short scratchy check mark |
-| `blend-in/tick` | 1 s | loud close-up single tick of a big mechanical clock, crisp metallic tock |
-| `blend-in/stamp` | 1 s | loud close-up heavy rubber stamp slammed hard onto a paper document on a wooden desk, deep solid thunk |
+| `console/check` | 0.5 s | pencil quickly ticking a checkbox on paper, short scratchy check mark |
+| `console/clock` | 1 s | loud close-up single tick of a big mechanical clock, crisp metallic tock |
+| `console/stamp` | 1 s | loud close-up heavy rubber stamp slammed hard onto a paper document on a wooden desk, deep solid thunk |
 | `blend-in/flash` | 0.8 s | vintage camera flash bulb pop with a mechanical shutter click, police mugshot photo |
 | `tall-tales/truth` | 1.2 s | loud close-up bright glockenspiel struck twice rising, a cheerful two-note correct-answer ding-ding, ringing out clean, starts instantly |
 | `tall-tales/fooled` | 1.5 s | comedic sad trombone wah-wah, a short descending slide trombone fail, one playful phrase, starts instantly |
@@ -402,7 +402,7 @@ Both tools need ffmpeg and numpy.
 - **Stings:** `python3 tools/audio/sfx.py raw.mp3 out.mp3 <max_seconds> stereo`. The length cap comes before `stereo`; `0` means no cap. Output is stereo, 128 kbps.
 - **File names and places:**
   - each game: `public/games/<id>/sound/music.mp3` plus one file per event, named after it (`hit.mp3`, `stamp.mp3`). The end sting is `end.mp3` in Orb Smash and Star Roll; Blend In has `caught`, `escaped` and `final`;
-  - shared console sounds: `public/console/sound/` (`go.mp3` is the start whistle, `count.mp3` the countdown knock).
+  - shared console sounds: `public/console/sound/` (`go.mp3` is the start whistle, `count.mp3` the countdown knock; `deal`, `check`, `clock` and `stamp` are the paper-and-pencil foley Blend In and Tall Tales share). Made for one game, a sound moves here once a second game uses it.
 - **Mixing** (set in `public/console/audio.js` and each game):
   - master 0.5, effects 0.8, music 0.34;
   - each call sets its own `vol` (0.4–0.9 in the shipped games);

@@ -1,7 +1,7 @@
-// Unit test for Blend In's prompt pool and deck dealing (public/console/deck.js). No browser needed.
+// Unit test for Blend In's prompt pool and deck dealing (public/console/deck.js, shared by the games). No browser needed.
 // Usage: npm test (runs this before the end-to-end test)
 
-import { deal } from '../public/console/deck.js';
+import { deal, drawSaved } from '../public/console/deck.js';
 import { PROMPTS } from '../public/games/blend-in/prompts.js';
 
 const results = [];
@@ -48,6 +48,8 @@ const grown = [...ids.slice(5), 'NEW 1', 'NEW 2'];                         // 5 
 const after = dealMany(first.deck.left.filter(id => grown.includes(id)).length + 2, grown, rng(13), first.deck).out;
 check('removed prompts are dropped and new ones join the remaining deck',
   !after.some(id => ids.slice(0, 5).includes(id)) && after.includes('NEW 1') && after.includes('NEW 2') && !after.some(id => first.out.includes(id)) && new Set(after).size === after.length);
+const drawn = Array.from({ length: 6 }, () => drawSaved('test.decks', 'a', ['x', 'y', 'z'], rng(7))), other = drawSaved('test.decks', 'b', ['q'], rng(7));
+check('drawSaved keeps each named deck going without localStorage', new Set(drawn.slice(0, 3)).size === 3 && new Set(drawn.slice(3)).size === 3 && other === 'q', drawn.join());
 check('a corrupt saved deck starts fresh', [null, 'x', 5, { left: 'nope', known: 3 }].every(d => ids.includes(deal(d, ids).id)));
 
 const failed = results.filter(r => !r.ok).length;

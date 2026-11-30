@@ -1,7 +1,7 @@
 # Pocket Console
 
 Your laptop is the console. Your iPhones are motion controllers. No app install needed.
-Games: **Orb Smash** (point and swing), **Star Roll** (tilt and button), **Blend In** (party bluffing game for 3-4 phones) and **Tall Tales** (bluffing trivia for 2-4 phones: type a fake answer, then spot the true one).
+Games: **Orb Smash** (point and swing), **Star Roll** (tilt and button), **Blend In** (party bluffing game for 3-4 phones) and **Tall Tales** (bluffing trivia for 2-4 phones: type a fake answer, then spot the true one; some facts are about the players, and the final asks for one lie that fits two facts).
 
 ## Run
 
@@ -32,7 +32,7 @@ To make art and sound that match the rest of the console, follow `STYLE_GUIDE.md
 npm test
 ```
 
-This runs the unit tests (deck dealing, Blend In's prompts, Tall Tales' facts and rules), then starts its own server on ports 3100 and 8543 and a hidden Chrome, so a console open on port 3000 is untouched. Fake phones then play every game. It needs Google Chrome installed (set `CHROME_PATH` if Chrome is not in /Applications).
+This runs the unit tests (deck dealing, Blend In's prompts, Tall Tales' facts, questions and rules), then starts its own server on ports 3100 and 8543 and a hidden Chrome, so a console open on port 3000 is untouched. Fake phones then play every game. It needs Google Chrome installed (set `CHROME_PATH` if Chrome is not in /Applications).
 
 ## Troubleshooting
 

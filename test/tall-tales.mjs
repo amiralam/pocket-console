@@ -2,7 +2,8 @@
 // Usage: npm test (runs this before the end-to-end test)
 
 import { FACTS } from '../public/games/tall-tales/facts.js';
-import { MAX_LIE, TARGET_CHOICES, clean, normalize, same, isTruth, buildChoices, canPick, scoreRound, revealOrder } from '../public/games/tall-tales/rules.js';
+import { ABOUT } from '../public/games/tall-tales/about.js';
+import { MAX_LIE, TARGET_CHOICES, clean, normalize, same, isTruth, buildChoices, canPick, scoreRound, fooledCount, planRounds, revealOrder } from '../public/games/tall-tales/rules.js';
 
 const results = [];
 function check(name, ok, detail = '') { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); }
@@ -19,6 +20,13 @@ const longA = FACTS.filter(f => [f.a, ...f.decoys].some(s => clean(s) !== s || s
 check('every answer and house lie fits on a button', !longA.length, longA.map(f => f.a).join(' | '));
 const leaky = FACTS.filter(f => f.decoys.some(d => isTruth(f, d)) || same(f.decoys[0], f.decoys[1]));
 check('no house lie is another spelling of the truth, or of the other house lie', !leaky.length, leaky.map(f => `${f.a}: ${f.decoys}`).join(' | '));
+
+// ---- the questions about the players ----
+check('there are enough questions about the players for a few games', ABOUT.length >= 16, String(ABOUT.length));
+const badAbout = ABOUT.filter(a => a.you.split('___').length !== 2 || a.q.split('___').length !== 2 || !a.q.includes('{name}') || a.decoys?.length < 2
+  || a.decoys.some(d => clean(d) !== d || d.length > MAX_LIE) || same(a.decoys[0], a.decoys[1]) || a.q.replace('{name}', 'Alexandra').length > 110);
+check('every question has a blank both ways, a {name}, two house lies and fits a card', !badAbout.length, badAbout.map(a => a.q).join(' | '));
+check('no question appears twice', new Set(ABOUT.map(a => a.q)).size === ABOUT.length);
 
 // ---- matching the truth ----
 const emus = FACTS.find(f => f.a === 'emus');
@@ -59,8 +67,18 @@ check('truth +500; each author gets +250 per player fooled; house lies score not
   pts.get('a') === 500 + 500 && pts.get('b') === 500 && pts.get('c') === 250 && !pts.has('d') && !pts.has('e'), JSON.stringify([...pts]));
 check('a pick of your own lie scores nothing', !scoreRound(c, [['c', 2]], 1).size);
 check('the multiplier doubles everything', scoreRound(c, [['a', 0], ['c', 1]], 2).get('a') === 1000 + 500);
+check('fooledCount counts the pickers who did not write the lie', fooledCount(c[1], ['c', 'd', 'a']) === 2 && fooledCount(c[2], []) === 0);
 check('reveal shows picked lies in list order, then the truth', revealOrder(c, [['a', 3], ['b', 1], ['c', 0]]).join() === '1,3,0');
 check('reveal with no picks shows just the truth', revealOrder(c, []).join() === '0');
+
+// ---- the round plan ----
+const kinds = ids => planRounds(ids).map(r => r.kind[0]).join('');
+check('with nobody to ask about, the game is fact rounds then the final', kinds([]) === 'ffffff' && planRounds([]).at(-1).kind === 'final');
+const plan4 = planRounds(['a', 'b', 'c', 'd']);
+check('every player who answered gets one round, mixed in among at least 3 facts, final last',
+  plan4.filter(r => r.kind === 'about').map(r => r.who).join() === 'a,b,c,d' && plan4.filter(r => r.kind === 'fact').length === 3 && plan4[0].kind === 'fact' && plan4.at(-1).kind === 'final', kinds(['a', 'b', 'c', 'd']));
+check('a game always has at least 5 rounds before the final', [0, 1, 2, 3, 4].every(n => planRounds([...'abcd'].slice(0, n)).length - 1 >= 5));
+check('rounds about players are spread out, never three in a row', [1, 2, 3, 4].every(n => !kinds([...'abcd'].slice(0, n)).includes('aaa')));
 
 const failed = results.filter(r => !r.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed\n`);

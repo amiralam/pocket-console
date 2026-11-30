@@ -211,7 +211,16 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
   // ---- Tall Tales: typed answers from the phone (config.entry), stacked answer buttons, scoring ----
   await ev('__console.load("tall-tales")'); await sleep(400);
   A.send({ t: 'button', button: 'start', down: true }); await sleep(400);
-  check('Tall Tales starts with the fact on every phone card', (await ev('__console.instance.phase')) === 'intro'
+  check('Tall Tales opens with a question about each player, with the text field', (await ev('__console.instance.phase')) === 'intake'
+    && await waitFor(async () => (await realCard()) === (await ev(`__console.instance.asked.get("${ids.Real}").you`)), 3000)
+    && await waitFor(async () => await pv('!document.getElementById("entry").classList.contains("hidden")'), 3000));
+  A.send({ t: 'text', text: 'a goat named Steve' }); C.send({ t: 'text', text: 'tap dancing' }); await sleep(200);
+  await pv(`(()=>{const f=document.getElementById('entryText');f.value='the moon landing';document.getElementById('entry').requestSubmit();return 1})()`);
+  check('when everyone has answered, the rounds start: facts first, a round about each player, the final last',
+    await waitFor(async () => (await ev('__console.instance.phase')) === 'intro', 3000)
+    && (await ev('__console.instance.plan.map(r=>r.kind).join()')) === 'fact,about,fact,about,fact,about,final'
+    && (await ev(`__console.instance.answers.get("${ids.Real}")`)) === 'the moon landing', await ev('__console.instance.plan.map(r=>r.kind).join()'));
+  check('Tall Tales round 1 shows the fact on every phone card', (await ev('__console.instance.phase')) === 'intro'
     && await waitFor(async () => (await realCard()) === (await ev('__console.instance.fact.q')), 3000));
   const truth = await ev('__console.instance.fact.a');
   await ev('__console.instance.advance()'); await sleep(400);

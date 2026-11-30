@@ -1,30 +1,26 @@
 // Tall Tales: a bluffing trivia game for 2-4 phones.
 // Each round shows a strange but true fact with one word missing. Everyone types a fake answer on their
 // phone, then picks the real one from the list of lies (plus a couple of house lies). Finding the truth
-// scores, and so does every friend your lie fooled. The last round counts double.
+// scores, and so does every friend your lie fooled.
+// A game: everyone first answers a question about themselves ("About you"), then fact rounds mix with one
+// round about each player, built from their answer, and it ends with the Tallest Tale: two facts, one lie that
+// must fit both, double points.
 // Platform features used: text entry on the phone (config.entry), stacked answer buttons (config.stack),
 // private per-phone cards (api.card), per-phase layouts (api.setConfig).
 
 import { FACTS } from './facts.js';
-import { deal } from '../../console/deck.js';
-import { MAX_LIE, clean, isTruth, buildChoices, canPick, scoreRound, revealOrder } from './rules.js';
+import { ABOUT } from './about.js';
+import { drawSaved, shuffle } from '../../console/deck.js';
+import { MAX_LIE, PTS, clean, isTruth, buildChoices, canPick, scoreRound, fooledCount, planRounds, revealOrder } from './rules.js';
 
-const ROUNDS = 6;
 const MIN_PLAYERS = 2;
-const T = { intro: 4, write: 50, choose: 25, scores: 7 };
+const T = { intake: 60, intro: 4, write: 50, finalWrite: 75, choose: 25, scores: 7 };
 const STEP = { lie: 3.6, truth: 4.6 }; // seconds each revealed answer stays up
-const mult = round => (round === ROUNDS ? 2 : 1);
 
-// Facts are dealt like a deck of cards, saved in localStorage, so a reload does not bring the same ones back.
-const DECK = 'tall-tales.deck';
-let memDeck = null; // used as is when localStorage is unavailable
-function nextFact() {
-  try { const saved = JSON.parse(localStorage.getItem(DECK)); if (saved && typeof saved === 'object') memDeck = saved; } catch {}
-  const r = deal(memDeck, FACTS.map(f => f.q));
-  memDeck = r.deck;
-  try { localStorage.setItem(DECK, JSON.stringify(memDeck)); } catch {}
-  return FACTS.find(f => f.q === r.id);
-}
+// Facts and questions are dealt like decks of cards, saved in localStorage, so a reload does not bring them back.
+const DECKS = 'tall-tales.decks';
+const nextFact = () => { const q = drawSaved(DECKS, 'facts', FACTS.map(f => f.q)); return FACTS.find(f => f.q === q); };
+const nextAbout = () => { const q = drawSaved(DECKS, 'about', ABOUT.map(a => a.q)); return ABOUT.find(a => a.q === q); };
 
 export default {
   config: {
@@ -38,8 +34,10 @@ export default {
     const { ctx, audio, ui } = api;
     const { COLORS } = ui;
     let phase = 'lobby', phaseT = api.now(), phaseLen = 0;
-    let roster = [], round = 0, fact = null, choices = [], order = [], step = 0, stepT = 0, stepDone = false;
+    let roster = [], plan = [], round = 0, cur = null, fact = null, finalFacts = [], part = 0;
+    let choices = [], order = [], step = 0, stepT = 0, stepDone = false;
     const lies = new Map(), picks = new Map(), roundPts = new Map(), refused = new Map();
+    const asked = new Map(), answers = new Map(); // "About you": the question each player got, and their true answer
     let lastSync = 0, lastTick = 0;
 
     const isPhone = p => p && !String(p.id).startsWith('local');
@@ -48,18 +46,27 @@ export default {
     const nameOf = id => api.players.get(id)?.name ?? '?';
     const names = ids => { const n = ids.map(nameOf); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n.at(-1)}`; };
     const upper = s => String(s).toUpperCase();
+    const kind = () => cur?.kind;
+    const mult = () => (kind() === 'final' ? 2 : 1);
+    const subject = () => (kind() === 'about' ? cur.who : null); // the player a round is about: they sit it out
+    const players = () => inGame().filter(p => p.id !== subject()); // who writes and picks this round
+    const pickersOf = i => [...picks].filter(([, k]) => k === i).map(([id]) => id);
+    const blanks = () => (kind() === 'final' ? finalFacts : [fact]); // the facts a lie is written for
+    const isLast = () => round >= plan.length;
+    const roundLabel = () => kind() === 'final' ? 'The Tallest Tale · double points'
+      : `Round ${round} of ${plan.length - 1}${kind() === 'about' ? ` · about ${nameOf(cur.who)}` : ''}`;
     api.showJoin(true);
 
     // ---------- sound ----------
-    // Tall Tales has its own loop and reveal sounds; the paper-and-pencil foley is shared with Blend In and the
-    // console. Every one has a synth fallback.
+    // Tall Tales has its own loop and reveal sounds; the paper-and-pencil foley is the console's shared set.
+    // Every one has a synth fallback.
     api.music('sound/music.mp3');
-    const MUSIC_LEVEL = { write: 0.45, choose: 0.45, reveal: 0.35, scores: 0.7, final: 0.45 };
+    const MUSIC_LEVEL = { intake: 0.45, write: 0.45, choose: 0.45, reveal: 0.35, scores: 0.7 }; // final: ducked in update()
     const snd = {
-      deal: api.sound('/games/blend-in/sound/deal.mp3'),
-      pencil: api.sound('/games/blend-in/sound/vote.mp3'),
-      tick: api.sound('/games/blend-in/sound/tick.mp3'),
-      stamp: api.sound('/games/blend-in/sound/stamp.mp3'),
+      deal: api.sound('/console/sound/deal.mp3'),
+      pencil: api.sound('/console/sound/check.mp3'),
+      tick: api.sound('/console/sound/clock.mp3'),
+      stamp: api.sound('/console/sound/stamp.mp3'),
       go: api.sound('/console/sound/go.mp3'),
       truth: api.sound('sound/truth.mp3'),
       fooled: api.sound('sound/fooled.mp3'),
@@ -79,10 +86,18 @@ export default {
     // ---------- phones ----------
     function cardFor(p) {
       const me = p.id;
-      if (phase === 'intro') return { title: `Round ${round} of ${ROUNDS}${mult(round) > 1 ? ' · double points' : ''}`, text: fact.q, sub: 'Think of a fake answer that sounds true.' };
+      if (phase === 'intake') {
+        const sub = answers.has(me) ? `Your answer: ${upper(answers.get(me))}. Send again to change it.` : 'Tell the truth: later the others will try to fake your answer.';
+        return { title: 'About you', text: asked.get(me)?.you ?? '', sub };
+      }
+      if (me === subject() && ['intro', 'write', 'choose'].includes(phase)) {
+        return { title: 'This round is about you', text: fact.q, sub: phase === 'choose' ? `Your answer: ${upper(fact.a)}. Watch them guess.` : 'Sit back while the others make up lies about you.', wait: true };
+      }
+      const text = phase === 'intro' || phase === 'write' ? (kind() === 'final' ? finalFacts.map((f, i) => `${i + 1}. ${f.q}`).join('\n') : fact.q) : fact.q;
+      if (phase === 'intro') return { title: roundLabel(), text, sub: kind() === 'final' ? 'Think of ONE lie that fits both blanks.' : 'Think of a fake answer that sounds true.' };
       if (phase === 'write') {
         const sub = refused.get(me) || (lies.has(me) ? `Your lie: ${upper(lies.get(me))}. Send again to change it.` : 'Fool the others. Never write the real answer!');
-        return { title: 'Fill in the blank', text: fact.q, sub };
+        return { title: kind() === 'final' ? 'One lie for both blanks' : 'Fill in the blank', text, sub };
       }
       if (phase === 'choose') {
         const mine = choices.find(c => c.authors.includes(me));
@@ -101,23 +116,48 @@ export default {
       roster = [...api.players.values()].filter(isPhone).map(p => p.id);
       if (roster.length < MIN_PLAYERS) { api.toast(`Tall Tales needs at least ${MIN_PLAYERS} phones`, COLORS.warn); return; }
       for (const p of inGame()) { Object.assign(P(p), { score: 0, truths: 0, fooled: 0 }); api.score(p.id, 0); }
-      round = 0;
+      plan = []; round = 0; cur = null;
       api.showJoin(false);
+      startIntake();
+    }
+
+    // Everyone gets a different question about themselves and types the true answer.
+    function startIntake() {
+      asked.clear(); answers.clear(); refused.clear();
+      for (const p of inGame()) {
+        let a = nextAbout();
+        for (let k = 0; k < 5 && [...asked.values()].includes(a); k++) a = nextAbout(); // the deck can reshuffle mid-deal
+        asked.set(p.id, a);
+      }
+      go('intake', T.intake);
+      layout({ title: 'About you', hint: 'Answer the question on your card. Truthfully!', entry: { placeholder: 'The true answer', max: MAX_LIE, label: 'Send' } });
+      play.go();
+    }
+
+    function startRounds() {
+      plan = planRounds(shuffle(inGame().filter(p => answers.has(p.id)).map(p => p.id)));
+      round = 0;
       startRound();
     }
 
     function startRound() {
       round++;
-      fact = nextFact();
-      lies.clear(); picks.clear(); roundPts.clear(); refused.clear(); choices = []; order = [];
+      cur = plan[round - 1];
+      if (kind() === 'about' && !inGame().some(p => p.id === cur.who)) return startRound(); // they left; the final is always last
+      lies.clear(); picks.clear(); roundPts.clear(); refused.clear(); choices = []; order = []; part = 0;
+      if (kind() === 'final') { finalFacts = [nextFact(), nextFact()]; fact = finalFacts[0]; }
+      else if (kind() === 'about') {
+        const a = asked.get(cur.who);
+        fact = { q: a.q.replace('{name}', nameOf(cur.who)), a: answers.get(cur.who), decoys: a.decoys };
+      } else fact = nextFact();
       go('intro', T.intro);
       layout({ title: 'Tall Tales', hint: 'Read the fact on your card.' });
       play.deal();
     }
 
     function startWrite() {
-      go('write', T.write);
-      layout({ title: 'Write a lie', hint: 'Make up an answer that sounds true.', entry: { placeholder: 'Your fake answer', max: MAX_LIE, label: 'Send' } });
+      go('write', kind() === 'final' ? T.finalWrite : T.write);
+      layout({ title: 'Write a lie', hint: kind() === 'final' ? 'One lie that fits both blanks.' : 'Make up an answer that sounds true.', entry: { placeholder: 'Your fake answer', max: MAX_LIE, label: 'Send' } });
       play.go();
     }
 
@@ -125,7 +165,7 @@ export default {
       choices = buildChoices(fact, lies);
       go('choose', T.choose);
       layout({
-        title: 'Spot the truth', hint: 'Tap the answer you think is real.', choice: true, stack: true,
+        title: kind() === 'final' ? `Spot the truth · fact ${part + 1} of 2` : 'Spot the truth', hint: 'Tap the answer you think is real.', choice: true, stack: true,
         buttons: choices.map((c, i) => ({ id: 'c:' + i, label: upper(c.text) })),
       });
       play.deal();
@@ -140,26 +180,26 @@ export default {
 
     // Points for the answer on screen land with its stamp, so the strip counts up in step with the reveal.
     function scoreStep(i) {
-      const c = choices[i], mine = [...picks].filter(([, k]) => k === i);
-      const pts = scoreRound(choices, mine, mult(round));
-      for (const [id, n] of pts) {
+      const c = choices[i], ids = pickersOf(i);
+      for (const [id, n] of scoreRound(choices, ids.map(id => [id, i]), mult())) {
         const p = api.players.get(id);
         if (!p) continue;
         P(p).score += n; roundPts.set(id, (roundPts.get(id) || 0) + n); api.score(id, P(p).score);
         if (c.kind === 'truth') { P(p).truths++; api.feedback(id, `Truth! +${n}`, 'good'); }
-        else { P(p).fooled += n / (250 * mult(round)); api.feedback(id, `Fooled! +${n}`, 'good'); }
+        else { P(p).fooled += fooledCount(c, ids); api.feedback(id, `Fooled! +${n}`, 'good'); }
       }
-      if (c.kind !== 'truth') for (const [id] of mine) api.feedback(id, c.kind === 'house' ? 'House lie' : 'Fooled you', 'bad');
-      else if (!mine.length) for (const p of inGame()) api.feedback(p.id, 'Nobody found it', 'info');
+      if (c.kind !== 'truth') for (const id of ids) api.feedback(id, c.kind === 'house' ? 'House lie' : 'Fooled you', 'bad');
+      else if (!ids.length) for (const p of players()) api.feedback(p.id, 'Nobody found it', 'info');
     }
 
     function nextStep() {
       if (step + 1 < order.length) { step++; stepT = api.now(); stepDone = false; return; }
+      if (kind() === 'final' && part === 0) { part = 1; fact = finalFacts[1]; picks.clear(); return startChoose(); } // same lies, second fact
       go('scores', T.scores);
-      layout({ title: round >= ROUNDS ? 'Last round done' : 'Scores', hint: 'Look at the laptop.' });
+      layout({ title: isLast() ? 'Last round done' : 'Scores', hint: 'Look at the laptop.' });
     }
 
-    function afterScores() { if (round >= ROUNDS) finish(); else startRound(); }
+    function afterScores() { if (isLast()) finish(); else startRound(); }
 
     function finish() {
       go('final');
@@ -177,7 +217,8 @@ export default {
 
     // Moves the game on when a timed phase ends, or when the host presses Space on the laptop.
     function advance() {
-      if (phase === 'intro') startWrite();
+      if (phase === 'intake') startRounds();
+      else if (phase === 'intro') startWrite();
       else if (phase === 'write') startChoose();
       else if (phase === 'choose') startReveal();
       else if (phase === 'reveal') { if (!stepDone) { stepDone = true; scoreStep(order[step]); } nextStep(); }
@@ -191,10 +232,19 @@ export default {
       if (press && m.button === 'start' && (phase === 'lobby' || phase === 'final')) return startGame();
       if (!roster.includes(p.id)) return; // joined mid-game: plays from the next game
 
-      if (phase === 'write' && m.t === 'text') {
+      if (phase === 'intake' && m.t === 'text') {
+        const text = clean(m.text);
+        if (!text) return api.feedback(p.id, 'Type your answer first', 'bad');
+        const first = !answers.has(p.id);
+        answers.set(p.id, text);
+        api.feedback(p.id, first ? 'Answer sent' : 'Answer changed', 'info'); api.card(p.id, cardFor(p));
+        play.pencil(answers.size);
+        if (inGame().every(q => answers.has(q.id))) startRounds();
+      } else if (phase === 'write' && m.t === 'text') {
+        if (p.id === subject()) return api.feedback(p.id, 'This one is about you', 'info');
         const text = clean(m.text);
         if (!text) return api.feedback(p.id, 'Type a lie first', 'bad');
-        if (isTruth(fact, text)) {
+        if (blanks().some(f => isTruth(f, text))) {
           refused.set(p.id, 'That is the real answer! Write a lie instead.');
           api.feedback(p.id, 'That is true!', 'bad'); api.card(p.id, cardFor(p));
           return;
@@ -204,13 +254,14 @@ export default {
         lies.set(p.id, text);
         api.feedback(p.id, first ? 'Lie sent' : 'Lie changed', 'info'); api.card(p.id, cardFor(p));
         play.pencil(lies.size);
-        if (inGame().every(q => lies.has(q.id))) startChoose();
+        if (players().every(q => lies.has(q.id))) startChoose();
       } else if (phase === 'choose' && press && m.button?.startsWith('c:')) {
+        if (p.id === subject()) return api.feedback(p.id, 'You know this one!', 'info');
         const i = +m.button.slice(2);
         if (!canPick(choices, i, p.id)) return api.feedback(p.id, choices[i] ? 'That is your lie' : 'Try again', 'bad');
         picks.set(p.id, i);
         play.pencil(picks.size);
-        if (inGame().every(q => picks.has(q.id))) startReveal();
+        if (players().every(q => picks.has(q.id))) startReveal();
       }
     }
 
@@ -236,17 +287,16 @@ export default {
       ctx.restore();
     }
 
-    function header() {
-      const label = `Round ${round} of ${ROUNDS}${mult(round) > 1 ? '  ·  double points' : ''}`;
+    function header(label = roundLabel()) {
       const g = ui.gutter, bar = clamp(api.H * 0.07, 48, 76), h = clamp(api.H * 0.055, 40, 60), w = ui.measure(label.toUpperCase(), 'caption') + h;
       ui.panel(g, g * 0.6 + (bar - h) / 2, w, h, { r: h / 2 });
-      ui.text(label, g + w / 2, g * 0.6 + bar / 2, 'caption', { color: mult(round) > 1 ? A() : COLORS.dim });
+      ui.text(label, g + w / 2, g * 0.6 + bar / 2, 'caption', { color: mult() > 1 ? A() : COLORS.dim });
     }
 
-    // The fact on a paper card. The blank is a drawn line, or the truth once it is revealed.
+    // A fact on a paper card. The blank is a drawn line, or the truth once it is revealed. o: {fact, role, fill}
     function factCard(y, o = {}) {
       const W = api.W, w = Math.min(W * 0.8, 1400), pad = ui.gutter * 0.8, role = o.role || 'title';
-      const text = fact.q.replace('___', o.fill ? upper(o.fill) : '________');
+      const text = (o.fact || fact).q.replace('___', o.fill ? upper(o.fill) : '________');
       const lines = ui.lines(text, role, w - pad * 2), size = ui.type(role), h = lines * size * 1.2 + pad * 1.6;
       ui.panel(W / 2 - w / 2, y, w, h, { r: 22 * Math.max(0.6, ui.u) });
       ui.text(text, W / 2, y + h / 2, role, { wrap: true, maxW: w - pad * 2, lh: 1.2 });
@@ -273,7 +323,7 @@ export default {
     // One revealed answer: a big card, the players who picked it, then a stamp and who wrote it.
     function drawStep(t) {
       const W = api.W, H = api.H, cx = W / 2, el = t - stepT, i = order[step], c = choices[i];
-      const pickers = [...picks].filter(([, k]) => k === i).map(([id]) => api.players.get(id)).filter(Boolean);
+      const pickers = pickersOf(i).map(id => api.players.get(id)).filter(Boolean);
       const truth = c.kind === 'truth';
       const f = factCard(clamp(H * 0.13, 70, 150), { role: 'heading', fill: truth && el > stampAt(pickers.length) ? c.text : null });
 
@@ -305,7 +355,7 @@ export default {
         const z = 1.6 - 0.6 * ui.ease.back(s); ctx.scale(z, z); ctx.globalAlpha = clamp(s * 3, 0, 1);
         ctx.beginPath(); ctx.roundRect(-sw / 2, -sh / 2, sw, sh, 8);
         if (truth) { ctx.fillStyle = COLORS.ink; ctx.fill(); }
-        else { ctx.fillStyle = 'rgba(247,241,227,0.94)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = A(); ctx.stroke(); ctx.beginPath(); ctx.roundRect(-sw / 2 + 7, -sh / 2 + 7, sw - 14, sh - 14, 4); ctx.lineWidth = 1.5; ctx.stroke(); }
+        else { ctx.fillStyle = COLORS.paper; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = A(); ctx.stroke(); ctx.beginPath(); ctx.roundRect(-sw / 2 + 7, -sh / 2 + 7, sw - 14, sh - 14, 4); ctx.lineWidth = 1.5; ctx.stroke(); }
         ui.text(label, 0, 2, 'title', { size: sh * 0.52, weight: 900, tracking: 0.12, color: truth ? COLORS.paper : A() });
         ctx.restore();
       }
@@ -314,10 +364,10 @@ export default {
       const vy = py + ar + clamp(H * 0.09, 50, 100), a = clamp((el - stampAt(pickers.length) - 0.35) / 0.4, 0, 1);
       if (a > 0) {
         let line;
-        const m = mult(round);
-        if (truth) line = pickers.length ? `${names(pickers.map(p => p.id))} found the truth  +${500 * m}` : 'Nobody found the truth!';
+        const m = mult();
+        if (truth) line = pickers.length ? `${names(pickers.map(p => p.id))} found the truth  +${PTS.truth * m}` : 'Nobody found the truth!';
         else if (c.kind === 'house') line = 'A house lie. Nobody scores.';
-        else line = `Written by ${names(c.authors)}  +${250 * m * pickers.filter(p => !c.authors.includes(p.id)).length}`;
+        else line = `Written by ${names(c.authors)}  +${PTS.fooled * m * fooledCount(c, pickers.map(p => p.id))}`;
         ui.text(line, cx, vy, 'heading', { alpha: a, wrap: true, maxW: W * 0.8 });
         if (!truth && c.kind === 'lie') {
           const authors = c.authors.map(id => api.players.get(id)).filter(Boolean);
@@ -330,8 +380,10 @@ export default {
     function drawScores(el) {
       const W = api.W, H = api.H, cx = W / 2;
       const t0 = ui.ease.out(el / 0.5);
-      ui.text(round >= ROUNDS ? 'And the final round…' : `After round ${round}`, cx, H * 0.15, 'display', { color: A(), alpha: t0 });
-      if (round + 1 === ROUNDS) ui.text('Next round counts double!', cx, H * 0.15 + ui.type('display') * 0.8, 'hand', { color: COLORS.dim, alpha: t0 });
+      ui.text(isLast() ? 'After the Tallest Tale…' : `After round ${round}`, cx, H * 0.15, 'display', { color: A(), alpha: t0 });
+      const next = plan[round];
+      const tease = next?.kind === 'final' ? 'Next: the Tallest Tale. Double points!' : next?.kind === 'about' ? `Next round is all about ${nameOf(next.who)}` : '';
+      if (tease) ui.text(tease, cx, H * 0.15 + ui.type('display') * 0.8, 'hand', { color: COLORS.dim, alpha: t0 });
       const rows = inGame().sort((a, b) => P(b).score - P(a).score);
       const rw = clamp(W * 0.46, 520, 900), rh = clamp(H * 0.09, 60, 100), gap = rh * 0.25;
       rows.forEach((p, i) => {
@@ -354,7 +406,8 @@ export default {
       get fact() { return fact; },
       get choices() { return choices; },
       get round() { return round; },
-      lies, picks,
+      get plan() { return plan; },
+      asked, answers, lies, picks,
       advance,
       onInput,
 
@@ -365,15 +418,17 @@ export default {
         lies.delete(p.id); picks.delete(p.id); refused.delete(p.id);
         if (phase === 'lobby' || phase === 'final') return;
         if (inGame().length < MIN_PLAYERS) return toLobby(`${p.name} left. Not enough players.`);
-        if (phase === 'write' && inGame().every(q => lies.has(q.id))) startChoose();
-        else if (phase === 'choose' && inGame().every(q => picks.has(q.id))) startReveal();
+        if (phase === 'intake' && inGame().every(q => answers.has(q.id))) startRounds();
+        else if (phase === 'write' && players().every(q => lies.has(q.id))) startChoose();
+        else if (phase === 'choose' && players().every(q => picks.has(q.id))) startReveal();
       },
 
       update(dt, t) {
         if (phaseLen && t - phaseT >= phaseLen) advance();
-        if ((phase === 'write' || phase === 'choose') && phaseLen - (t - phaseT) < 5.2 && Math.floor(t) !== lastTick) { lastTick = Math.floor(t); play.tick(); }
+        if ((phase === 'intake' || phase === 'write' || phase === 'choose') && phaseLen - (t - phaseT) < 5.2 && Math.floor(t) !== lastTick) { lastTick = Math.floor(t); play.tick(); }
+        if (phase === 'final') api.musicLevel(t - phaseT < 6 ? 0.3 : 1); // the soundtrack steps back for the fanfare
         if (phase === 'reveal') {
-          const i = order[step], n = [...picks].filter(([, k]) => k === i).length, el = t - stepT;
+          const i = order[step], n = pickersOf(i).length, el = t - stepT;
           if (!stepDone && el >= stampAt(n)) {
             stepDone = true; scoreStep(i); play.stamp();
             if (choices[i].kind === 'truth') play.truth(); else if (n) play.fooled();
@@ -403,7 +458,7 @@ export default {
           }
           const box = ui.lobby({
             y: top + mh + ui.gutter * 0.6, title: 'Tall Tales', accent: A(),
-            tagline: 'Every fact is true, but one word is missing. Write a fake answer on your phone that fools your friends, then spot the real one.',
+            tagline: 'Every fact is true, but one word is missing, and some facts are about you. Write a fake answer that fools your friends, then spot the real one.',
             status: n >= MIN_PLAYERS ? `${n} players ready · press START on a phone` : `${n} of ${MIN_PLAYERS} phones joined · scan the QR code`,
             statusColor: n >= MIN_PLAYERS ? COLORS.fg : COLORS.dim, statusAlpha: n >= MIN_PLAYERS ? pulse : 1,
           });
@@ -418,31 +473,48 @@ export default {
           return;
         }
 
-        header();
-        if (phase === 'intro') {
+        if (phase === 'intake') {
+          ui.timer(phaseLen - el, phaseLen, { accent: A(), warnAt: 10 });
           const k = ui.ease.out(el / 0.5);
-          ui.text(mult(round) > 1 ? 'Final round' : `Round ${round}`, cx, H * 0.24, 'display', { color: A(), alpha: k, size: ui.type('display') * 1.2 });
-          if (mult(round) > 1) ui.text('Every point counts double!', cx, H * 0.24 + ui.type('display') * 0.85, 'hand', { color: COLORS.dim, alpha: k });
-          ctx.save(); ctx.globalAlpha = k; factCard(H * 0.38 + (1 - k) * 20); ctx.restore();
+          ui.text('About you', cx, H * 0.26, 'display', { color: A(), alpha: k, size: ui.type('display') * 1.2 });
+          ui.text('Everyone has a question about themselves on their phone.', cx, H * 0.26 + ui.type('display') * 1.1, 'heading', { alpha: k, shadow: true, wrap: true, maxW: W * 0.8 });
+          ui.text('Answer truthfully. Later, the others will try to fake your answer.', cx, H * 0.26 + ui.type('display') * 1.1 + ui.type('heading') * 1.4, 'body', { color: COLORS.dim, alpha: k, shadow: true });
+          strip({ badge: p => answers.has(p.id), dim: p => !answers.has(p.id) });
+          return;
+        }
+
+        header();
+        const who = subject() && api.players.get(subject());
+        if (phase === 'intro') {
+          const k = ui.ease.out(el / 0.5), title = kind() === 'final' ? 'The Tallest Tale' : `Round ${round}`;
+          ui.text(title, cx, H * 0.2, 'display', { color: A(), alpha: k, size: ui.type('display') * 1.2 });
+          const sub = kind() === 'final' ? 'Two facts, one lie that fits both. Double points!' : who ? `This one is all about ${who.name}` : '';
+          if (sub) ui.text(sub, cx, H * 0.2 + ui.type('display') * 0.85, 'hand', { color: COLORS.dim, alpha: k });
+          ctx.save(); ctx.globalAlpha = k;
+          let y = H * 0.34 + (1 - k) * 20;
+          for (const f of blanks()) y += factCard(y, { fact: f, role: blanks().length > 1 ? 'heading' : 'title' }).h + ui.gutter * 0.5;
+          ctx.restore();
           strip();
         } else if (phase === 'write') {
           ui.timer(phaseLen - el, phaseLen, { accent: A(), warnAt: 10 });
-          const f = factCard(clamp(H * 0.16, 90, 170));
-          ui.text('Write a fake answer on your phone', cx, f.y + f.h + clamp(H * 0.09, 50, 100), 'heading', { color: A(), shadow: true });
-          ui.text('One that sounds true enough to fool everyone else.', cx, f.y + f.h + clamp(H * 0.09, 50, 100) + ui.type('heading') * 1.2, 'body', { color: COLORS.dim, shadow: true });
-          strip({ badge: p => lies.has(p.id), dim: p => !lies.has(p.id) });
+          let y = clamp(H * 0.16, 90, 170);
+          for (const f of blanks()) y += factCard(y, { fact: f, role: blanks().length > 1 ? 'heading' : 'title' }).h + ui.gutter * 0.4;
+          const line = kind() === 'final' ? 'Write ONE fake answer that fits both blanks' : who ? `Write a fake answer about ${who.name}` : 'Write a fake answer on your phone';
+          ui.text(line, cx, y + clamp(H * 0.06, 30, 70), 'heading', { color: A(), shadow: true });
+          ui.text(who ? `${who.name} sits this one out.` : 'One that sounds true enough to fool everyone else.', cx, y + clamp(H * 0.06, 30, 70) + ui.type('heading') * 1.2, 'body', { color: COLORS.dim, shadow: true });
+          strip({ badge: p => lies.has(p.id), dim: p => p.id !== subject() && !lies.has(p.id) });
         } else if (phase === 'choose') {
           ui.timer(phaseLen - el, phaseLen, { accent: A(), warnAt: 8 });
           const f = factCard(clamp(H * 0.13, 70, 150), { role: 'heading' });
           ui.text('Which one is true? Pick it on your phone.', cx, f.y + f.h + clamp(H * 0.05, 28, 56), 'label', { color: A(), shadow: true });
           answerGrid(f.y + f.h + clamp(H * 0.09, 52, 100));
-          strip({ badge: p => picks.has(p.id), dim: p => !picks.has(p.id) });
+          strip({ badge: p => picks.has(p.id), dim: p => p.id !== subject() && !picks.has(p.id) });
         } else if (phase === 'reveal') {
           drawStep(t);
           strip();
         } else if (phase === 'scores') {
           drawScores(el);
-          ui.hints([['Space', round >= ROUNDS ? 'Final scores' : 'Next round']], { alpha: ui.ease.out((el - 1) / 0.4) });
+          ui.hints([['Space', isLast() ? 'Final scores' : 'Next round']], { alpha: ui.ease.out((el - 1) / 0.4) });
         }
       },
 
