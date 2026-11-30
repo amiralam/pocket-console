@@ -5,7 +5,7 @@
 # length, fades the end, and levels it: peak at -1 dBFS, but no louder than -12 dBFS RMS over its loud
 # part, so a long whistle doesn't come out far louder than a short click. Mono 96 kbps by default;
 # pass `stereo` for musical stings (128 kbps).
-import sys, subprocess, numpy as np
+import os, sys, subprocess, numpy as np
 src, out = sys.argv[1], sys.argv[2]
 maxlen = float(sys.argv[3]) if len(sys.argv) > 3 else 0
 stereo = len(sys.argv) > 4 and sys.argv[4] == 'stereo'
@@ -30,5 +30,6 @@ r = np.sqrt(np.mean(m[:kk*n].reshape(kk, n)**2, 1)) if kk else np.array([np.sqrt
 loud = np.sqrt(np.mean(np.sort(r)[-max(1, len(r)//3):]**2))  # RMS of the loudest third
 g = min(0.891/yp, 10**(-12/20)/max(loud, 1e-9))
 y *= g
+os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-ar',str(SR),'-ac',str(CH),'-i','-','-c:a','libmp3lame','-b:a',('128k' if stereo else '96k'),out], input=y.astype(np.float32).tobytes(), check=True)
 print(f"{out.split('/')[-1]:22s} trim_lead={start/SR*1000:5.0f}ms len={len(y)/SR:4.2f}s gain={20*np.log10(g):+5.1f}dB peak={20*np.log10(np.abs(y).max()):5.1f}")

@@ -23,6 +23,7 @@ No phone? The mouse aims, a click swings, the arrow keys tilt, Space/Z/X press b
 ## Make a new game
 
 Copy `public/games/_template/` to `public/games/<your-game>/`, then edit `meta.json` and `game.js`. Add a `cover.webp` (or an `icon.svg`) for the menu card and a `bg.webp` backdrop if you like. Reload the laptop page.
+To make art and sound that match the rest of the console, follow `STYLE_GUIDE.md`: the look, the cast, the palette, the prompts that made every shipped asset, and the processing steps.
 `PROTOCOL.md` lists every message and controller option. You never need to edit `server.js` or `phone.html` for a new game, unless you add a new kind of phone sensor input.
 
 ## Test

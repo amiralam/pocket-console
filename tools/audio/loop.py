@@ -7,7 +7,7 @@
 # bakes a 250 ms equal-power crossfade of the audio before S into the audio before L, and writes
 # track[S:L]. The file loops end to start with no seam. Defaults: 4 14 0.5 0.55. Use a larger end_margin
 # when the track fades out, and a later start_min when it fades in.
-import sys, subprocess, numpy as np
+import os, sys, subprocess, numpy as np
 args = sys.argv[1:]
 if len(args) < 2: sys.exit(__doc__ or 'usage: loop.py in.mp3 out.mp3 [s_lo s_hi end_margin l_lo]')
 src, out = args[0], args[1]
@@ -51,5 +51,6 @@ fade_in, fade_out = np.sin(t*np.pi/2), np.cos(t*np.pi/2)
 body = x[S:L].copy()
 body[-XF:] = x[L-XF:L]*fade_out + x[S-XF:S]*fade_in   # the end flows straight into what follows S
 pk = np.abs(body).max(); body *= min(1.0, 0.891/pk)     # peak <= -1 dBFS
+os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-ar',str(SR),'-ac','2','-i','-','-c:a','libmp3lame','-b:a','128k',out], input=body.astype(np.float32).tobytes(), check=True)
 print(f"{src.split('/')[-2]}: S={S/SR:.3f}s L={L/SR:.3f}s loop={(L-S)/SR:.1f}s score={C[a,b]:.3f} refine={best} samples")
