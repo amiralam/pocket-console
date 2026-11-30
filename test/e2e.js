@@ -274,7 +274,18 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
   const conn = { [ids.Alice]: A, [ids.Cara]: C };
   for (let k = 0; k < 3; k++) {
     await waitFor(async () => ['vote', 'result'].includes(await W()), 2000);
-    if ((await W()) === 'vote') {
+    if ((await W()) === 'vote' && k === 1) {
+      // the host clicks the left answer on the laptop: it is hidden and loses by forfeit; a second click brings it back
+      const card = await ev('(h=>({x:h.x+h.w/2,y:h.y+h.h/2}))(__console.instance.hits.find(h=>h.side===0))');
+      const click = () => ev(`(c=>{for(const t of ['mousemove','mousedown'])c.dispatchEvent(new MouseEvent(t,{clientX:${card.x},clientY:${card.y},bubbles:true}));1})(document.querySelector('canvas'))`);
+      await click(); await sleep(150);
+      const hid = await ev('(m=>({phase:__console.instance.phase,res:m.res,hidden:m.hidden}))(__console.instance.matches[__console.instance.mi])');
+      await click(); await sleep(150);
+      const back = await ev('(m=>({res:m.res,paid:m.paid}))(__console.instance.matches[__console.instance.mi])');
+      check('the host clicks an answer to hide it: it loses by forfeit, and a second click brings it back',
+        hid.phase === 'result' && hid.hidden[0] && hid.res.kind === 'forfeit' && hid.res.win === 1 && back.res.kind === 'vote' && back.paid.every(n => n === 0),
+        JSON.stringify({ hid, back }));
+    } else if ((await W()) === 'vote') {
       const m = await ev('(m=>({ids:m.ids,answers:m.answers}))(__console.instance.matches[__console.instance.mi])');
       const voter = Object.values(ids).find(id => id !== 'local' && !m.ids.includes(id));
       if (k === 0) {
@@ -292,7 +303,7 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
     await ev('__console.instance.advance()'); await sleep(150);
   }
   check('after the matchups, the scores show', (await W()) === 'scores');
-  const wscore = () => ev('Object.fromEntries([...__console.players.values()].filter(p=>p.id!=="local").map(p=>[p.name,p.game.score]))');
+  const wscore = () => ev('Object.fromEntries([...__console.players.values()].filter(p=>p.id!=="local").map(p=>[p.name,__console.instance.scoreOf(p.id)]))');
   const r1 = JSON.stringify(await wscore());
   for (let i = 0; i < 12 && (await W()) !== 'trickWrite'; i++) { await ev('__console.instance.advance()'); await sleep(100); } // round 2 with nobody answering
   check('a round nobody answers scores nothing, then the Hat Trick starts', (await W()) === 'trickWrite' && JSON.stringify(await wscore()) === r1, r1);

@@ -7,21 +7,49 @@ export const MAX_TRICK = 30;   // characters for each of the three answers in th
 export const TRICK = 3;        // answers each player writes in the Hat Trick, and votes each player gives
 export const PTS = { vote: 100, win: 100, sweep: 200, trick: 200 }; // vote, win and sweep times the round number
 
-// A short list of strong words the family filter hides. It masks whole words only, so "class" and
-// "Scunthorpe" pass. It is a floor, not a guarantee: the host can still skip a matchup with Space.
-const BAD = ['fuck', 'fucking', 'fucker', 'fucked', 'shit', 'shitty', 'bullshit', 'cunt', 'bitch', 'bitches', 'bastard', 'asshole',
-  'arsehole', 'dick', 'dickhead', 'cock', 'pussy', 'twat', 'wanker', 'motherfucker', 'slut', 'whore', 'prick', 'bollocks', 'piss'];
-const BAD_RE = new RegExp(`\\b(${BAD.join('|')})\\b`, 'gi');
+// The family filter. It is a floor, not a guarantee: the host can also hide any answer by clicking it.
+// - WORDS are hidden as whole words only, because they are also parts of innocent words ("prick" in "prickly").
+// - STEMS are hidden wherever they appear in a word ("shithead"), except in the SAFE words that contain them.
+// - Look-alike spellings are caught too: "f.u.c.k", "f u c k", "sh1t", "$hit".
+const WORDS = ['ass', 'arse', 'asshole', 'arsehole', 'bastard', 'bollocks', 'cock', 'dick', 'dickhead', 'piss', 'prick', 'pussy',
+  'fag', 'fags', 'spic', 'kike', 'tranny', 'paki', 'coon'];
+const STEMS = ['fuck', 'shit', 'cunt', 'bitch', 'wank', 'twat', 'slut', 'whore', 'nigg', 'faggot', 'retard'];
+const SAFE = ['scunthorpe', 'shiitake', 'shitake', 'swank', 'snigg', 'niggl', 'niggard', 'retardant'];
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
+const letters = w => [...w.toLowerCase()].map(c => LEET[c] ?? c).join('').replace(/[^a-z]/g, '');
+function rude(w) {
+  const l = letters(w);
+  if (!l) return false;
+  if (WORDS.includes(l)) return true;
+  return STEMS.some(st => l.includes(st)) && !SAFE.some(ok => l.includes(ok));
+}
+// "S***": the first letter stays, the other letters and digits become stars, punctuation stays.
+const star = w => { let first = true; return w.replace(/[\p{L}\p{N}@$!]/gu, c => (first ? (first = false, c) : '*')); };
 
-// Cleans what a player typed: single spaces, no control characters, at most `max` characters, strong words masked.
-export function clean(text, max = MAX_ANSWER) {
-  return String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
-    .replace(BAD_RE, w => w[0] + '*'.repeat(w.length - 1));
+// Masks rude words in text that has already been tidied.
+export function mask(text) {
+  // a word spelled out one letter at a time: "f u c k", "s-h-i-t"
+  text = text.replace(/(?<![\p{L}\p{N}])(?:[\p{L}\p{N}@$](?:[ .\-_*]+|$)){3,}/gu, run => rude(run) ? star(run.trimEnd()) + run.slice(run.trimEnd().length) : run);
+  return text.replace(/[^\s]+/g, w => (rude(w) ? star(w) : w));
 }
 
-// The form two answers are compared in, to spot a jinx: lower case, letters and digits only, no leading article.
-export const normalize = text => clean(text, 999).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(a|an|the) /, '').replace(/ /g, '');
+// What a player typed, tidied: single spaces, no control characters, at most `max` characters. Not masked.
+export const tidy = (text, max = MAX_ANSWER) =>
+  String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+
+// What a player typed, ready to show: tidied and masked.
+export const clean = (text, max = MAX_ANSWER) => mask(tidy(text, max));
+
+// The form two answers are compared in, to spot a jinx: lower case, no accents, punctuation or leading article.
+// Emoji count as content. An answer that is only punctuation ("?!") is compared as typed. '' means no answer.
+// Pass the unmasked text: masked, "shit" and "slut" would both read "s***" and look the same.
+export function answerKey(text) {
+  const t = tidy(text, 999);
+  if (!t) return '';
+  const k = t.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}\p{Extended_Pictographic}]+/gu, ' ')
+    .trim().replace(/^(a|an|the) /, '').replace(/ /g, '');
+  return k || t.toLowerCase().replace(/ /g, '');
+}
 
 // Who answers which prompt in a round: every player gets exactly two prompts, and every prompt goes to two
 // different players, so there are as many matchups as players. Players sit in a shuffled ring and each
@@ -32,18 +60,20 @@ export function pairUp(ids, rnd = Math.random) {
   return ring.map((id, i) => [id, ring[(i + 1) % ring.length]]);
 }
 
-// Scores one matchup. answers: [textA, textB] ('' if missing); votes: [voterId, 0|1] entries; mult: round number.
-// Returns { pts: [a, b], win: 0|1|-1 (tie), sweep, jinx, forfeit }.
-// - Both answers the same: a jinx, nobody scores.
-// - One missing: the other wins by forfeit, with the win bonus only.
-// - Otherwise PTS.vote per vote, PTS.win to the side with more votes, and PTS.sweep instead when it took
-//   every vote and at least two people voted.
+// Scores one matchup. answers: [textA, textB], unmasked, '' if missing or hidden by the host;
+// votes: [voterId, 0|1] entries; mult: round number.
+// Returns { kind, pts: [a, b], win: 0|1|-1 (none), sweep, n: [votes for a, votes for b] }, where kind is:
+// - 'empty': nobody answered, nobody scores;
+// - 'forfeit': one side answered, and it wins with the win bonus only;
+// - 'jinx': both wrote the same answer, nobody scores;
+// - 'vote': PTS.vote per vote, PTS.win to the side with more votes, and PTS.sweep instead when it took every
+//   vote and at least two people voted.
 export function scoreMatch(answers, votes, mult = 1) {
-  const [a, b] = answers.map(s => !!normalize(s || ''));
-  const out = { pts: [0, 0], win: -1, sweep: false, jinx: false, forfeit: false, n: [0, 0] };
-  if (!a && !b) return out;
-  if (!a || !b) { out.forfeit = true; out.win = a ? 0 : 1; out.pts[out.win] = PTS.win * mult; return out; }
-  if (normalize(answers[0]) === normalize(answers[1])) { out.jinx = true; return out; }
+  const keys = answers.map(answerKey);
+  const out = { kind: 'vote', pts: [0, 0], win: -1, sweep: false, n: [0, 0] };
+  if (!keys[0] && !keys[1]) return { ...out, kind: 'empty' };
+  if (!keys[0] || !keys[1]) { const win = keys[0] ? 0 : 1; out.pts[win] = PTS.win * mult; return { ...out, kind: 'forfeit', win }; }
+  if (keys[0] === keys[1]) return { ...out, kind: 'jinx' };
   for (const [, side] of votes) if (side === 0 || side === 1) out.n[side]++;
   out.pts = out.n.map(k => k * PTS.vote * mult);
   if (out.n[0] !== out.n[1]) {
@@ -54,8 +84,8 @@ export function scoreMatch(answers, votes, mult = 1) {
   return out;
 }
 
-// Whether a matchup needs a vote: both answered and they are not the same.
-export const needsVote = answers => answers.every(s => normalize(s || '')) && normalize(answers[0]) !== normalize(answers[1]);
+// Whether a matchup needs a vote: both answered (unmasked text) and the answers are not the same.
+export const needsVote = answers => { const [a, b] = answers.map(answerKey); return !!a && !!b && a !== b; };
 
 // The Hat Trick: every voter hands out TRICK votes among the other players' entries (more than one to the same
 // entry is fine). votes: Map voterId -> [authorId, ...]. Returns Map authorId -> votes received.

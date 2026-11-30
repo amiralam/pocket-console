@@ -2,7 +2,7 @@
 // Usage: npm test (runs this before the end-to-end test)
 
 import { PROMPTS, TRICKS } from '../public/games/wisecracks/prompts.js';
-import { MAX_ANSWER, TRICK, PTS, clean, normalize, pairUp, scoreMatch, needsVote, tallyTrick, canTrickVote } from '../public/games/wisecracks/rules.js';
+import { MAX_ANSWER, TRICK, PTS, clean, tidy, answerKey, pairUp, scoreMatch, needsVote, tallyTrick, canTrickVote } from '../public/games/wisecracks/rules.js';
 
 const results = [];
 function check(name, ok, detail = '') { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`); }
@@ -20,7 +20,13 @@ check('no prompt trips the family filter', all.every(p => !clean(p, 999).include
 // ---- cleaning ----
 check('answers are trimmed, single-spaced and cut to length', clean('  a\n\tcat   in a hat ') === 'a cat in a hat' && clean('x'.repeat(80)).length === MAX_ANSWER);
 check('the family filter masks strong words but not words that contain them', clean('Oh SHIT, a class act in Scunthorpe') === 'Oh S***, a class act in Scunthorpe');
-check('a jinx is spotted through case, punctuation and a leading article', normalize('The Banana!') === normalize('banana') && normalize('banana') !== normalize('bananas'));
+check('the filter catches strong words inside longer words and look-alike spellings', clean('shithead fuckface f.u.c.k sh1t f u c k it') === 's******* f******* f.*.*.* s*** f * * * it', clean('shithead fuckface f.u.c.k sh1t f u c k it'));
+const innocent = 'a prickly cocktail, a shiitake, an assassin in Sussex, flame retardant, a snigger and the Dickens';
+check('words that only contain a strong word pass', clean(innocent, 999) === innocent, clean(innocent, 999));
+check('tidy keeps what was typed, unmasked', tidy('  oh   shit ') === 'oh shit');
+check('a jinx is spotted through case, punctuation and a leading article', answerKey('The Banana!') === answerKey('banana') && answerKey('banana') !== answerKey('bananas'));
+check('emoji and punctuation are real answers', answerKey('🙂🙂') && answerKey('?!') && answerKey('🙂') !== answerKey('🙃') && !answerKey('   '));
+check('two different strong words are not a jinx, though both mask to the same stars', clean('shit') === clean('slut') && needsVote(['shit', 'slut']));
 
 // ---- who answers what ----
 let fair = true;
@@ -42,12 +48,14 @@ check('taking every vote from two or more voters is a clean sweep, and round 2 d
 const r3 = scoreMatch(['cheese', 'a spoon'], v(1));
 check('a single voter cannot make a clean sweep', !r3.sweep && r3.pts[1] === PTS.vote + PTS.win);
 const r4 = scoreMatch(['cheese', 'a spoon'], v(0, 1));
-check('a tied vote has no winner', r4.win === -1 && r4.pts[0] === PTS.vote && r4.pts[1] === PTS.vote);
+check('a tied vote has no winner', r4.kind === 'vote' && r4.win === -1 && r4.pts[0] === PTS.vote && r4.pts[1] === PTS.vote);
 const r5 = scoreMatch(['The cheese!', 'cheese'], v(0, 1));
-check('the same answer twice is a jinx: nobody scores', r5.jinx && r5.pts.every(n => n === 0) && !needsVote(['The cheese!', 'cheese']));
+check('the same answer twice is a jinx: nobody scores', r5.kind === 'jinx' && r5.win === -1 && r5.pts.every(n => n === 0) && !needsVote(['The cheese!', 'cheese']));
 const r6 = scoreMatch(['', 'a spoon'], []);
-check('a missing answer loses by forfeit, with the win bonus only and no vote', r6.forfeit && r6.win === 1 && r6.pts[1] === PTS.win && !needsVote(['', 'a spoon']));
-check('two missing answers score nothing', scoreMatch(['', ''], []).pts.every(n => n === 0));
+check('a missing answer loses by forfeit, with the win bonus only and no vote', r6.kind === 'forfeit' && r6.win === 1 && r6.pts[1] === PTS.win && !needsVote(['', 'a spoon']));
+const r7 = scoreMatch(['', ''], []);
+check('two missing answers are empty: nobody scores', r7.kind === 'empty' && r7.win === -1 && r7.pts.every(n => n === 0));
+check('an emoji answer goes to a vote like any other', needsVote(['🙂🙂', 'a spoon']) && scoreMatch(['🙂🙂', 'a spoon'], v(0)).kind === 'vote');
 
 // ---- the Hat Trick ----
 const votes = new Map([['a', ['b', 'b', 'c']], ['b', ['a', 'c']], ['c', ['c', 'a']]]);

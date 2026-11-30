@@ -4,12 +4,14 @@
 // the one they like best. Votes score, the winner gets a bonus, and taking every vote is a clean sweep.
 // Round 2 counts double. The game ends with the Hat Trick: one prompt for everyone, three answers each, and
 // every player hands out three votes.
+// The host moderates with the laptop's mouse: clicking an answer hides it (click again to bring it back). A hidden
+// answer counts as no answer, so it scores nothing. Space, Z and X can't do this: in a vote they press the vote buttons.
 // Platform features used: text entry on the phone (config.entry), stacked vote buttons (config.stack),
 // private per-phone cards (api.card, with wait: true for the players sitting a vote out), per-phase layouts.
 
 import { PROMPTS, TRICKS } from './prompts.js';
 import { drawSaved, shuffle } from '../../console/deck.js';
-import { MAX_ANSWER, MAX_TRICK, TRICK, PTS, clean, pairUp, scoreMatch, needsVote, tallyTrick, canTrickVote } from './rules.js';
+import { MAX_ANSWER, MAX_TRICK, TRICK, PTS, tidy, mask, pairUp, scoreMatch, needsVote, tallyTrick, canTrickVote } from './rules.js';
 
 const MIN_PLAYERS = 3;
 const ROUNDS = 2; // head-to-head rounds before the Hat Trick
@@ -31,13 +33,19 @@ export default {
     const { ctx, audio, ui } = api;
     const { COLORS } = ui;
     let phase = 'lobby', phaseT = api.now(), phaseLen = 0;
-    let roster = [], round = 0, matches = [], mi = 0, used = new Set();
-    let trick = null, revealAt = 0; // the Hat Trick: {prompt, answers: Map id -> [text], votes: Map id -> [authorId], entries: [id], got}
+    // seats: everyone who started this game, so a phone the server dropped can come back. stats: per player id,
+    // so a returning phone (a new player object) keeps its score. played: every matchup this game, for the stats.
+    let roster = [], seats = new Set(), stats = new Map(), round = 0, matches = [], played = [], mi = 0, used = new Set();
+    // the Hat Trick: {prompt, answers: Map id -> [text], votes: Map id -> [authorId], entries: [id], got, order, shown, hidden: Set, paid: Map}
+    let trick = null, revealAt = 0;
     let lastSync = 0, lastTick = 0;
+    let pointer = null, hits = []; // the host's mouse, and the answer cards drawn this frame that a click can hide
 
     const isPhone = p => p && !String(p.id).startsWith('local');
     const inGame = () => roster.map(id => api.players.get(id)).filter(Boolean);
-    const P = p => { if (!p.game.init) Object.assign(p.game, { init: true, score: 0, wins: 0, sweeps: 0 }); return p.game; };
+    const P = p => { if (!stats.has(p.id)) stats.set(p.id, { score: 0 }); return stats.get(p.id); };
+    const addScore = (id, n) => { const p = api.players.get(id); if (!n || !p) return; P(p).score += n; api.score(id, P(p).score); };
+    const wins = id => played.filter(m => m.res && m.res.win >= 0 && m.ids[m.res.win] === id);
     const nameOf = id => api.players.get(id)?.name ?? '?';
     const isTrick = () => round > ROUNDS;
     const mult = () => (isTrick() ? 1 : round);
@@ -48,9 +56,12 @@ export default {
     const roundLabel = () => isTrick() ? 'The Hat Trick' : `Round ${round} of ${ROUNDS}${round > 1 ? ' · double points' : ''}`;
     const trickVotesLeft = id => TRICK - (trick?.votes.get(id)?.length || 0);
     const letterOf = id => LETTERS[trick?.entries.indexOf(id)] ?? '';
+    // A matchup's answers as scored: the unmasked text, or '' when missing or hidden by the host.
+    const scored = m => m.raw.map((r, side) => (m.hidden[side] ? '' : r || ''));
+    const shown = (m, side) => (m.hidden[side] ? '' : m.answers[side] || '');
     api.showJoin(true);
 
-    function deal(name, list) {
+    function dealPrompt(name, list) {
       let p = drawSaved(DECKS, name, list);
       for (let k = 0; k < 5 && used.has(p); k++) p = drawSaved(DECKS, name, list); // the deck can reshuffle mid-game
       used.add(p);
@@ -100,8 +111,8 @@ export default {
       }
       if (phase === 'trickWrite') {
         const mine = trick.answers.get(me) || [];
-        if (mine.length >= TRICK) return { title: 'All done', text: trick.prompt, sub: mine.join(' · '), wait: true };
-        return { title: `Answer ${mine.length + 1} of ${TRICK}`, text: trick.prompt, sub: mine.length ? `So far: ${mine.join(' · ')}` : 'Three short answers. Send them one at a time.' };
+        if (mine.length >= TRICK) return { title: 'All done', text: trick.prompt, sub: mine.map(mask).join(' · '), wait: true };
+        return { title: `Answer ${mine.length + 1} of ${TRICK}`, text: trick.prompt, sub: mine.length ? `So far: ${mine.map(mask).join(' · ')}` : 'Three short answers. Send them one at a time.' };
       }
       if (phase === 'trickVote') {
         const left = trickVotesLeft(me), mine = letterOf(me);
@@ -120,8 +131,9 @@ export default {
     function startGame() {
       roster = [...api.players.values()].filter(isPhone).map(p => p.id);
       if (roster.length < MIN_PLAYERS) { api.toast(`Wisecracks needs at least ${MIN_PLAYERS} phones`, COLORS.warn); return; }
-      for (const p of inGame()) { Object.assign(P(p), { score: 0, wins: 0, sweeps: 0 }); api.score(p.id, 0); }
-      round = 0; used = new Set(); trick = null;
+      seats = new Set(roster); stats = new Map();
+      for (const p of inGame()) api.score(p.id, P(p).score);
+      round = 0; used = new Set(); trick = null; played = [];
       api.showJoin(false);
       startRound();
     }
@@ -129,10 +141,13 @@ export default {
     function startRound() {
       round++;
       if (isTrick()) {
-        trick = { prompt: deal('tricks', TRICKS), answers: new Map(), votes: new Map(), entries: [], got: new Map() };
+        trick = { prompt: dealPrompt('tricks', TRICKS), answers: new Map(), votes: new Map(), entries: [], got: new Map(), order: [], shown: 0, hidden: new Set(), paid: new Map() };
         matches = [];
       } else {
-        matches = pairUp(roster).map(ids => ({ ids, prompt: deal('prompts', PROMPTS), answers: [null, null], votes: new Map(), res: null }));
+        // answers: masked, for show; raw: as typed (tidied), for scoring and spotting a jinx; paid: points handed out so far
+        matches = pairUp(roster).map(ids => ({ ids, prompt: dealPrompt('prompts', PROMPTS), answers: [null, null], raw: [null, null],
+          hidden: [false, false], votes: new Map(), res: null, mult: round, paid: [0, 0] }));
+        played.push(...matches);
       }
       mi = 0;
       go('intro', T.intro);
@@ -155,27 +170,30 @@ export default {
     function startMatch() {
       const m = match();
       if (!m) return startScores();
-      m.answers = m.answers.map(a => a || '');
-      if (!needsVote(m.answers) || !voters().length) return startResult();
+      m.answers = m.answers.map(a => a || ''); m.raw = m.raw.map(a => a || '');
+      if (!needsVote(scored(m)) || !voters().length) return startResult();
       go('vote', T.vote);
       layout({ title: 'Vote', hint: 'Tap the answer you like best.', choice: true, stack: true, buttons: m.answers.map((a, i) => ({ id: 'v:' + i, label: a })) });
       play.deal();
     }
 
+    // Scores a matchup, or re-scores it after the host hides or shows an answer: only the difference is paid.
+    function settle(m) {
+      m.res = scoreMatch(scored(m), m.votes, m.mult);
+      m.ids.forEach((id, side) => { addScore(id, m.res.pts[side] - m.paid[side]); m.paid[side] = m.res.pts[side]; });
+    }
+
     function startResult() {
       const m = match();
-      m.res = scoreMatch(m.answers, m.votes, mult());
+      settle(m);
       m.ids.forEach((id, side) => {
-        const p = api.players.get(id), n = m.res.pts[side];
-        if (!p) return;
-        P(p).score += n; api.score(id, P(p).score);
-        if (m.res.win === side) { P(p).wins++; if (m.res.sweep) P(p).sweeps++; }
-        api.feedback(id, m.res.jinx ? 'Jinx!' : m.res.win === side ? `${m.res.sweep ? 'Clean sweep' : 'You won'} +${n}` : n ? `+${n}` : 'No votes', m.res.win === side ? 'good' : 'info');
+        const n = m.res.pts[side], won = m.res.win === side;
+        api.feedback(id, m.res.kind === 'jinx' ? 'Jinx!' : m.hidden[side] ? 'Hidden by the host' : won ? `${m.res.sweep ? 'Clean sweep' : 'You won'} +${n}` : n ? `+${n}` : 'No votes', won ? 'good' : 'info');
       });
       go('result', T.result);
       layout({ title: 'The votes', hint: 'Watch the laptop.' });
       play.stamp();
-      if (m.res.jinx || m.res.forfeit && !m.answers.some(Boolean)) play.jinx(); else if (m.res.sweep) play.sweep(); else if (m.res.win >= 0) play.win();
+      if (m.res.kind === 'jinx' || m.res.kind === 'empty') play.jinx(); else if (m.res.sweep) play.sweep(); else if (m.res.win >= 0) play.win();
     }
 
     function startScores() {
@@ -187,28 +205,66 @@ export default {
       trick.entries = shuffle(inGame().filter(p => trick.answers.get(p.id)?.length).map(p => p.id));
       if (trick.entries.length < 2) return startTrickReveal();
       go('trickVote', T.trickVote);
-      layout({
-        title: 'Vote', hint: `Hand out ${TRICK} votes. More than one to the same entry is fine.`, stack: true,
-        buttons: trick.entries.map((id, i) => ({ id: 't:' + i, label: `${LETTERS[i]} · ${trick.answers.get(id).join(' / ')}` })),
-      });
+      trickVoteLayout();
       play.deal();
     }
+    function trickVoteLayout() {
+      layout({
+        title: 'Vote', hint: `Hand out ${TRICK} votes. More than one to the same entry is fine.`, stack: true,
+        buttons: trick.entries.map((id, i) => ({ id: 't:' + i, label: `${LETTERS[i]} · ${trick.hidden.has(id) ? 'hidden by the host' : trick.answers.get(id).map(mask).join(' / ')}` })),
+      });
+    }
+    const trickAuthors = () => trick.entries.filter(id => !trick.hidden.has(id));
 
     // Entries are unmasked from the fewest votes to the most, each scoring as it shows.
     function startTrickReveal() {
-      trick.got = tallyTrick(trick.votes);
+      trick.got = tallyTrick(new Map([...trick.votes].map(([v, list]) => [v, list.filter(id => !trick.hidden.has(id))])));
       trick.order = [...trick.entries].sort((a, b) => (trick.got.get(a) || 0) - (trick.got.get(b) || 0));
       trick.shown = 0; revealAt = api.now();
       go('trickReveal');
       layout({ title: 'The votes', hint: 'Watch the laptop.' });
     }
 
+    // What a Hat Trick entry has earned so far: nothing until it is unmasked, or while it is hidden.
+    function settleTrick(id) {
+      const open = trick.order.indexOf(id) < trick.shown && trick.order.includes(id);
+      const n = open && !trick.hidden.has(id) ? (trick.got.get(id) || 0) * PTS.trick : 0;
+      addScore(id, n - (trick.paid.get(id) || 0)); trick.paid.set(id, n);
+      return n;
+    }
+
     function revealNext() {
-      const id = trick.order[trick.shown], p = api.players.get(id), n = (trick.got.get(id) || 0) * PTS.trick;
+      const id = trick.order[trick.shown];
       trick.shown++; revealAt = api.now();
-      if (p && n) { P(p).score += n; api.score(id, P(p).score); api.feedback(id, `+${n}`, 'good'); }
+      const n = settleTrick(id);
+      if (n) api.feedback(id, `+${n}`, 'good');
       play.stamp();
       if (n) play.win();
+    }
+
+    // The host clicked an answer card: hide it, or bring it back. A hidden matchup answer counts as no answer
+    // (the vote ends there); a hidden Hat Trick entry loses its votes, which go back to the voters.
+    function toggleHide(hit) {
+      if (hit.side != null) {
+        if (phase !== 'vote' && phase !== 'result') return;
+        const m = match();
+        if (!m || !m.raw[hit.side]) return;
+        m.hidden[hit.side] = !m.hidden[hit.side];
+        api.toast(m.hidden[hit.side] ? 'Answer hidden' : 'Answer shown');
+        if (phase === 'vote') return startResult();
+        settle(m);
+      } else {
+        if (phase !== 'trickVote' && phase !== 'trickReveal') return;
+        const on = !trick.hidden.has(hit.id);
+        if (on) trick.hidden.add(hit.id); else trick.hidden.delete(hit.id);
+        api.toast(on ? 'Entry hidden' : 'Entry shown');
+        if (phase === 'trickVote') {
+          if (on) for (const [v, list] of trick.votes) trick.votes.set(v, list.filter(id => id !== hit.id));
+          trickVoteLayout();
+          if (allTrickVoted()) startTrickReveal();
+        } else settleTrick(hit.id);
+      }
+      play.stamp();
     }
 
     function finish() {
@@ -240,20 +296,26 @@ export default {
     const allWritten = () => inGame().every(p => !nextSlot(p.id));
     const allTricked = () => inGame().every(p => (trick.answers.get(p.id)?.length || 0) >= TRICK);
     const allVoted = () => voters().every(p => match().votes.has(p.id));
-    const allTrickVoted = () => inGame().every(p => !trickVotesLeft(p.id) || !trick.entries.some(id => id !== p.id));
+    const allTrickVoted = () => inGame().every(p => !trickVotesLeft(p.id) || !trickAuthors().some(id => id !== p.id));
 
     // ---------- input ----------
     function onInput(p, m) {
       const press = m.t === 'button' && m.down;
-      if (!isPhone(p)) { if (press && (phase === 'lobby' || phase === 'final')) startGame(); else if (press) advance(); return; } // laptop = host
+      if (!isPhone(p)) { // laptop = host
+        if (m.t === 'aim') pointer = { x: (m.x + 1) / 2 * api.W, y: (m.y + 1) / 2 * api.H };
+        else if (m.t === 'swing' && pointer) { const hit = hits.find(h => pointer.x >= h.x && pointer.x <= h.x + h.w && pointer.y >= h.y && pointer.y <= h.y + h.h); if (hit) toggleHide(hit); }
+        else if (press && (phase === 'lobby' || phase === 'final')) startGame(); else if (press) advance();
+        return;
+      }
       if (press && m.button === 'start' && (phase === 'lobby' || phase === 'final')) return startGame();
       if (!roster.includes(p.id)) return; // joined mid-game: plays from the next game
 
       if (phase === 'write' && m.t === 'text') {
-        const slot = nextSlot(p.id), text = clean(m.text, MAX_ANSWER);
+        const slot = nextSlot(p.id), text = tidy(m.text, MAX_ANSWER);
         if (!slot) return api.feedback(p.id, 'All done!', 'info');
         if (!text) return api.feedback(p.id, 'Type an answer first', 'bad');
-        slot.answers[slot.ids.indexOf(p.id)] = text;
+        const side = slot.ids.indexOf(p.id);
+        slot.raw[side] = text; slot.answers[side] = mask(text);
         api.feedback(p.id, 'Sent', 'info'); api.card(p.id, cardFor(p));
         play.pencil(matches.filter(x => x.answers.every(a => a != null)).length);
         if (allWritten()) { mi = 0; startMatch(); }
@@ -265,7 +327,7 @@ export default {
         play.pencil(match().votes.size);
         if (allVoted()) startResult();
       } else if (phase === 'trickWrite' && m.t === 'text') {
-        const mine = trick.answers.get(p.id) || [], text = clean(m.text, MAX_TRICK);
+        const mine = trick.answers.get(p.id) || [], text = tidy(m.text, MAX_TRICK); // masked wherever it is shown
         if (mine.length >= TRICK) return api.feedback(p.id, 'All done!', 'info');
         if (!text) return api.feedback(p.id, 'Type an answer first', 'bad');
         trick.answers.set(p.id, [...mine, text]);
@@ -274,8 +336,10 @@ export default {
         if (allTricked()) startTrickVote();
       } else if (phase === 'trickVote' && press && m.button?.startsWith('t:')) {
         const author = trick.entries[+m.button.slice(2)];
+        if (author == null) return;
         if (author === p.id) return api.feedback(p.id, 'That one is yours', 'bad');
-        if (!canTrickVote(trick.votes, p.id, author, trick.entries)) return api.feedback(p.id, 'No votes left', 'info');
+        if (trick.hidden.has(author)) return api.feedback(p.id, 'The host hid that one', 'bad');
+        if (!canTrickVote(trick.votes, p.id, author, trickAuthors())) return api.feedback(p.id, 'No votes left', 'info');
         trick.votes.set(p.id, [...(trick.votes.get(p.id) || []), author]);
         api.feedback(p.id, `Vote for ${LETTERS[trick.entries.indexOf(author)]}`, 'good'); api.card(p.id, cardFor(p));
         play.pencil(trickVotesLeft(p.id));
@@ -305,8 +369,8 @@ export default {
       ctx.restore();
     }
 
-    function header(label = roundLabel()) {
-      const g = ui.gutter, bar = clamp(api.H * 0.07, 48, 76), h = clamp(api.H * 0.055, 40, 60), w = ui.measure(label.toUpperCase(), 'caption') + h;
+    function header() {
+      const label = roundLabel(), g = ui.gutter, bar = clamp(api.H * 0.07, 48, 76), h = clamp(api.H * 0.055, 40, 60), w = ui.measure(label.toUpperCase(), 'caption') + h;
       ui.panel(g, g * 0.6 + (bar - h) / 2, w, h, { r: h / 2 });
       ui.text(label, g + w / 2, g * 0.6 + bar / 2, 'caption', { color: mult() > 1 ? A() : COLORS.dim });
     }
@@ -338,17 +402,19 @@ export default {
 
     // The two answers side by side. In the result, each shows its author, its voters and its points.
     function drawMatch(el, result) {
-      const W = api.W, H = api.H, m = match(), res = m.res;
+      const W = api.W, H = api.H, m = match(), res = m.res, kind = res?.kind;
       const f = promptCard(m.prompt, clamp(H * 0.13, 70, 150), 'heading');
       const gap = clamp(W * 0.05, 40, 110), w = Math.min((W * 0.86 - gap) / 2, 760), h = clamp(H * 0.26, 150, 280);
       const y = f.y + f.h + clamp(H * 0.09, 50, 100), ar = clamp(H * 0.035, 20, 36);
       ui.text('VS', W / 2, y + h / 2, 'title', { color: A(), weight: 900 });
       m.answers.forEach((a, side) => {
         const x = W / 2 + (side ? gap / 2 : -gap / 2 - w), cx = x + w / 2, k = ui.ease.back((el - side * 0.15) / 0.45);
-        const won = result && res.win === side, lost = result && res.win === 1 - side && !res.jinx;
+        const won = result && res.win === side, lost = result && res.win === 1 - side;
+        if (a) hits.push({ side, x: cx - w / 2, y, w, h });
         ctx.save(); ctx.translate(cx, y + h / 2); ctx.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k); ctx.globalAlpha = clamp(k, 0, 1) * (lost ? 0.6 : 1);
         ui.panel(-w / 2, -h / 2, w, h, { r: 26 * Math.max(0.7, ui.u), ring: won ? COLORS.ink : null, ringW: 5 });
-        const text = a || 'No answer';
+        a = shown(m, side);
+        const text = a || (m.hidden[side] ? 'Hidden by the host' : 'No answer');
         const big = Math.min(ui.type('title'), h * 0.24), fit = ui.lines(text, 'title', w - 60, { size: big }) > 3 ? big * 0.75 : big;
         ui.text(text, 0, 0, 'title', { size: fit, wrap: true, maxW: w - 60, lh: 1.15, color: a ? COLORS.fg : COLORS.dim });
         ctx.restore();
@@ -366,14 +432,14 @@ export default {
           ui.avatar(v, cx + (n - (vs.length - 1) / 2) * ar * 2.4, y - ar * 0.4 - (1 - ui.ease.back(t / 0.35)) * 14, ar * 0.85);
         });
         const pts = res.pts[side], kp = clamp((el - 1) / 0.35, 0, 1);
-        if (kp > 0) ui.text(pts ? `+${pts}` : res.jinx ? '' : 'no votes', cx, ay + ar + ui.type('heading') * 0.9, 'hand', { size: ui.type('heading') * 1.1, color: pts ? COLORS.fg : COLORS.dim, alpha: kp });
-        if (won) stamp(res.forfeit ? 'BY FORFEIT' : res.sweep ? 'CLEAN SWEEP' : 'WINNER', cx + w * 0.22, y + h * 0.02, (el - 1.3) / 0.3, { solid: res.sweep });
+        if (kp > 0) ui.text(pts ? `+${pts}` : kind === 'vote' ? 'no votes' : '', cx, ay + ar + ui.type('heading') * 0.9, 'hand', { size: ui.type('heading') * 1.1, color: pts ? COLORS.fg : COLORS.dim, alpha: kp });
+        if (won) stamp(kind === 'forfeit' ? 'BY FORFEIT' : res.sweep ? 'CLEAN SWEEP' : 'WINNER', cx + w * 0.22, y + h * 0.02, (el - 1.3) / 0.3, { solid: res.sweep });
       });
-      if (result && res.jinx) {
+      if (kind === 'jinx') {
         stamp('JINX', W / 2, y + h / 2, (el - 0.8) / 0.3, { h: clamp(H * 0.1, 60, 110), rot: -0.08 });
         ui.text('Same answer twice. Nobody scores.', W / 2, y + h + clamp(H * 0.16, 80, 160), 'heading', { color: COLORS.dim, alpha: clamp((el - 1.2) / 0.4, 0, 1) });
       }
-      if (result && res.forfeit && !m.answers.some(Boolean)) ui.text('Nobody answered this one.', W / 2, y + h + clamp(H * 0.16, 80, 160), 'heading', { color: COLORS.dim });
+      if (kind === 'empty') ui.text(m.answers.some(Boolean) ? 'Both answers hidden. Nobody scores.' : 'Nobody answered this one.', W / 2, y + h + clamp(H * 0.16, 80, 160), 'heading', { color: COLORS.dim });
     }
 
     // The Hat Trick entries: a grid of cards, each with its letter and three answers. After the vote they unmask.
@@ -388,17 +454,18 @@ export default {
       trick.entries.forEach((id, i) => {
         const col = i % cols, row = Math.floor(i / cols), x = x0 + col * (w + gap), y = top + row * (h + gap);
         const shownAt = reveal ? trick.order.indexOf(id) : -1, open = reveal && shownAt < trick.shown, now = open && shownAt === trick.shown - 1;
-        const best = reveal && trick.shown === trick.order.length && shownAt === trick.order.length - 1 && (trick.got.get(id) || 0) > 0;
+        const best = reveal && trick.shown === trick.order.length && shownAt === trick.order.length - 1 && (trick.got.get(id) || 0) > 0 && !trick.hidden.has(id);
         const k = ui.ease.out((el - i * 0.1) / 0.4);
         ctx.save(); ctx.globalAlpha = clamp(k, 0, 1) * (reveal && !open ? 0.55 : 1);
         ui.panel(x, y, w, h, { r: h * 0.12, ring: best ? COLORS.ink : null, ringW: 5 });
+        hits.push({ id, x, y, w, h });
         ui.text(LETTERS[i], x + ar * 1.3, y + ar * 1.3, 'title', { color: A(), weight: 900, size: ar * 1.4 });
-        // three lines between the letter row and the name line at the bottom
-        const lines = trick.answers.get(id) || [], lh = Math.min(ui.type('heading') * 1.3, (h - ar * 2.2) / TRICK), y0 = y + h / 2 - ar * 0.15 - lh * (TRICK - 1) / 2;
-        lines.forEach((a, j) => ui.text(a, x + w / 2, y0 + lh * j, 'heading', { size: Math.min(ui.type('heading'), lh * 0.72), maxW: w - ar * 5 }));
+        // up to three lines, centred between the letter row and the name line at the bottom
+        const lines = trick.hidden.has(id) ? ['Hidden by the host'] : (trick.answers.get(id) || []).map(mask), lh = Math.min(ui.type('heading') * 1.3, (h - ar * 2.2) / TRICK), y0 = y + h / 2 - ar * 0.15 - lh * (lines.length - 1) / 2;
+        lines.forEach((a, j) => ui.text(a, x + w / 2, y0 + lh * j, 'heading', { size: Math.min(ui.type('heading'), lh * 0.72), maxW: w - ar * 5, color: trick.hidden.has(id) ? COLORS.dim : COLORS.fg }));
         ctx.restore();
         if (open) {
-          const p = api.players.get(id), got = trick.got.get(id) || 0, t = now ? (api.now() - revealAt) : 9;
+          const p = api.players.get(id), got = trick.hidden.has(id) ? 0 : trick.got.get(id) || 0, t = now ? (api.now() - revealAt) : 9;
           if (p) ui.avatar(p, x + w - ar * 1.3, y + ar * 1.3, ar, { alpha: clamp(t / 0.3, 0, 1) });
           const label = `${p?.name ?? '?'} · ${got} ${got === 1 ? 'vote' : 'votes'}${got ? `  +${got * PTS.trick}` : ''}`;
           ui.text(label, x + w / 2, y + h - ar * 0.7, 'caption', { upper: false, color: p ? ui.deep(p.color) : COLORS.dim, alpha: clamp(t / 0.3, 0, 1) });
@@ -421,7 +488,7 @@ export default {
         ui.panel(x, y, rw, rh, { r: rh * 0.3 });
         ui.avatar(p, x + pad + ar, y + rh / 2, ar);
         ui.text(p.name, x + pad * 2 + ar * 2, y + rh / 2, 'heading', { align: 'left', size: rh * 0.36, maxW: rw * 0.45 });
-        const d = matches.reduce((s, m) => s + (m.res?.pts[m.ids.indexOf(p.id)] || 0), 0);
+        const d = matches.reduce((s, m) => s + (m.ids.includes(p.id) ? m.paid[m.ids.indexOf(p.id)] : 0), 0);
         if (d) ui.text(`+${d}`, x + rw * 0.68, y + rh / 2, 'hand', { size: rh * 0.5, color: COLORS.dim });
         ui.text(String(P(p).score), x + rw - pad, y + rh / 2, 'title', { align: 'right', size: rh * 0.5, weight: 800, color: ui.deep(p.color) });
         ctx.restore();
@@ -434,14 +501,23 @@ export default {
       get matches() { return matches; },
       get mi() { return mi; },
       get trick() { return trick; },
+      get hits() { return hits; },
+      scoreOf: id => stats.get(id)?.score ?? 0,
       advance,
       onInput,
 
-      onJoin(p) { if (roster.includes(p.id)) api.card(p.id, cardFor(p)); },
+      // A phone the server dropped comes back into its seat with its score; a new phone waits for the next game.
+      onJoin(p) {
+        if (phase !== 'lobby' && phase !== 'final' && seats.has(p.id) && !roster.includes(p.id)) roster.push(p.id);
+        if (roster.includes(p.id)) { api.score(p.id, P(p).score); api.card(p.id, cardFor(p)); }
+      },
       onLeave(p) {
         if (!roster.includes(p.id)) return;
         roster = roster.filter(id => id !== p.id);
         if (phase === 'lobby' || phase === 'final') return;
+        // votes still being cast are only for the people in the room
+        if (phase === 'vote') match().votes.delete(p.id);
+        if (phase === 'trickVote') trick.votes.delete(p.id);
         if (inGame().length < MIN_PLAYERS) return toLobby(`${p.name} left. Not enough players.`);
         if (phase === 'write' && allWritten()) { mi = 0; startMatch(); }
         else if (phase === 'vote' && allVoted()) startResult();
@@ -459,6 +535,7 @@ export default {
 
       draw(ctx, t) {
         const W = api.W, H = api.H, cx = W / 2, el = t - phaseT;
+        hits = [];
         page();
 
         if (phase === 'lobby') {
@@ -481,12 +558,15 @@ export default {
             status: n >= MIN_PLAYERS ? `${n} players ready · press START on a phone` : `${n} of ${MIN_PLAYERS} phones joined · scan the QR code`,
             statusColor: n >= MIN_PLAYERS ? COLORS.fg : COLORS.dim, statusAlpha: n >= MIN_PLAYERS ? pulse : 1,
           });
-          ui.hints([['Space', 'Start · skip a timer'], ['Esc', 'Menu']], { x: ui.safe.cx, y: box.y + box.h + ui.gutter * 0.5 });
+          ui.hints([['Space', 'Start · skip a timer'], ['Click', 'Hide an answer'], ['Esc', 'Menu']], { x: ui.safe.cx, y: box.y + box.h + ui.gutter * 0.5 });
           ui.playerStrip([...api.players.values()].filter(isPhone), { leader: false });
           return;
         }
         if (phase === 'final') {
-          const rows = inGame().map(p => ({ p, score: P(p).score, stat: `won ${P(p).wins} ${P(p).wins === 1 ? 'matchup' : 'matchups'}${P(p).sweeps ? ` · ${P(p).sweeps} clean ${P(p).sweeps === 1 ? 'sweep' : 'sweeps'}` : ''}` }));
+          const rows = inGame().map(p => {
+            const w = wins(p.id), sw = w.filter(m => m.res.sweep).length;
+            return { p, score: P(p).score, stat: `won ${w.length} ${w.length === 1 ? 'matchup' : 'matchups'}${sw ? ` · ${sw} clean ${sw === 1 ? 'sweep' : 'sweeps'}` : ''}` };
+          });
           ui.results(rows, el, { title: 'Final scores', accent: A(), empty: 'Nobody scored. Rematch?' });
           if (el > 2) ui.hints([['PLAY AGAIN', 'on a phone'], ['Space', 'Play again'], ['Esc', 'Menu']], { alpha: ui.ease.out((el - 2) / 0.4) });
           return;
@@ -511,7 +591,7 @@ export default {
         } else if (phase === 'vote' || phase === 'result') {
           if (phase === 'vote') ui.timer(phaseLen - el, phaseLen, { accent: A(), warnAt: 8 });
           drawMatch(el, phase === 'result');
-          ui.text(`Matchup ${mi + 1} of ${matches.length}`, cx, H - clamp(H * 0.17, 100, 160), 'caption', { color: COLORS.dim });
+          ui.text(`Matchup ${mi + 1} of ${matches.length} · click an answer to hide it`, cx, H - clamp(H * 0.17, 100, 160), 'caption', { color: COLORS.dim });
           strip(phase === 'vote' ? { badge: p => match().votes.has(p.id), dim: p => match().ids.includes(p.id) } : {});
         } else if (phase === 'scores') {
           drawScores(el);
