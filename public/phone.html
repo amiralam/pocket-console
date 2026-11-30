@@ -476,6 +476,9 @@
     const el = $('card');
     $('ctrl').classList.toggle('waiting', !!text && !!wait);
     const fresh = text && el.querySelector('.cx').textContent !== text;
+    // A card with a new title or text is a new question, so the text field starts empty for it. A re-send, or a
+    // card that only changes its sub line (an answer was refused), keeps what was typed.
+    if (text && (fresh || el.querySelector('.ct').textContent !== title)) $('entryText').value = '';
     el.classList.toggle('hidden', !text);
     if (fresh) replay(el, 'in'); // materialize only when the content really changes, not on re-sends
     el.querySelector('.ct').textContent = title;

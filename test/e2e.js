@@ -251,6 +251,70 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
   check('the reveal hides the text field again', await waitFor(async () => await pv('document.getElementById("entry").classList.contains("hidden")'), 2000));
   await ev('__console.menu()'); await sleep(300);
 
+  // ---- Wisecracks: several prompts per phone, head-to-head votes, the Hat Trick ----
+  await ev('__console.load("wisecracks")'); await sleep(400);
+  A.send({ t: 'button', button: 'start', down: true }); await sleep(300);
+  await ev('__console.instance.advance()'); await sleep(300);
+  const W = () => ev('__console.instance.phase');
+  const wm = await ev('__console.instance.matches.map(m=>({ids:m.ids,prompt:m.prompt}))');
+  check('Wisecracks: 3 players get 3 matchups, two prompts each', (await W()) === 'write' && wm.length === 3
+    && Object.values(ids).filter(id => id !== 'local').every(id => wm.filter(m => m.ids.includes(id)).length === 2));
+  const firstOf = id => wm.find(m => m.ids.includes(id)).prompt;
+  check('the real phone shows its first prompt with the text field', await waitFor(async () => (await realCard()) === firstOf(ids.Real), 3000)
+    && await pv('!document.getElementById("entry").classList.contains("hidden")'));
+  const submit = text => pv(`(()=>{const f=document.getElementById('entryText');f.value=${JSON.stringify(text)};document.getElementById('entry').requestSubmit();return 1})()`);
+  await submit('a very polite llama');
+  const secondReal = wm.filter(m => m.ids.includes(ids.Real))[1].prompt;
+  check('after an answer the real phone moves to its second prompt with an empty field', await waitFor(async () => (await realCard()) === secondReal, 3000)
+    && (await pv('document.getElementById("entryText").value')) === '');
+  await submit('soup');
+  for (const [n, c] of [['Alice', A], ['Cara', C]]) { c.send({ t: 'text', text: `${n} one` }); c.send({ t: 'text', text: n === 'Alice' ? 'soup' : `${n} two` }); }
+  check('when every prompt has two answers, the first matchup goes to a vote', await waitFor(async () => (await W()) === 'vote' || (await W()) === 'result', 3000));
+  // Play out round 1: the voter in each matchup picks the first answer.
+  const conn = { [ids.Alice]: A, [ids.Cara]: C };
+  for (let k = 0; k < 3; k++) {
+    await waitFor(async () => ['vote', 'result'].includes(await W()), 2000);
+    if ((await W()) === 'vote') {
+      const m = await ev('(m=>({ids:m.ids,answers:m.answers}))(__console.instance.matches[__console.instance.mi])');
+      const voter = Object.values(ids).find(id => id !== 'local' && !m.ids.includes(id));
+      if (k === 0) {
+        const realIsAuthor = m.ids.includes(ids.Real);
+        check('an author\'s phone waits during their matchup, a voter\'s phone shows both answers',
+          await waitFor(async () => realIsAuthor ? await pv('document.getElementById("ctrl").classList.contains("waiting")')
+            : (await pv('[...document.querySelectorAll("#buttons button")].map(b=>b.textContent).join("|")')) === m.answers.join('|'), 3000));
+      }
+      if (conn[voter]) { conn[m.ids[0]]?.send({ t: 'button', button: 'v:0', down: true }); conn[voter].send({ t: 'button', button: 'v:0', down: true }); }
+      else await pv(`(b=>{b.dispatchEvent(new MouseEvent('mousedown'));b.dispatchEvent(new MouseEvent('mouseup'))})(document.querySelectorAll('#buttons button')[0]);1`);
+      await waitFor(async () => (await W()) === 'result', 2000);
+    }
+    const res = await ev('(m=>m.res)(__console.instance.matches[__console.instance.mi])');
+    if (k === 0) check('one vote and the win: +200 for the winner, an author cannot vote on their own matchup', res.win === 0 && res.pts[0] === 200 && res.pts[1] === 0 && res.n[0] === 1, JSON.stringify(res));
+    await ev('__console.instance.advance()'); await sleep(150);
+  }
+  check('after the matchups, the scores show', (await W()) === 'scores');
+  const wscore = () => ev('Object.fromEntries([...__console.players.values()].filter(p=>p.id!=="local").map(p=>[p.name,p.game.score]))');
+  const r1 = JSON.stringify(await wscore());
+  for (let i = 0; i < 12 && (await W()) !== 'trickWrite'; i++) { await ev('__console.instance.advance()'); await sleep(100); } // round 2 with nobody answering
+  check('a round nobody answers scores nothing, then the Hat Trick starts', (await W()) === 'trickWrite' && JSON.stringify(await wscore()) === r1, r1);
+  for (const [n, c] of [['Alice', A], ['Cara', C]]) for (const k of [1, 2, 3]) c.send({ t: 'text', text: `${n} trick ${k}` });
+  for (const k of [1, 2, 3]) { await submit(`real trick ${k}`); await sleep(150); }
+  check('three answers each start the Hat Trick vote', await waitFor(async () => (await W()) === 'trickVote', 3000)
+    && (await ev(`__console.instance.trick.answers.get("${ids.Real}").join()`)) === 'real trick 1,real trick 2,real trick 3');
+  const entry = id => ev(`__console.instance.trick.entries.indexOf("${id}")`);
+  const before = await wscore();
+  A.send({ t: 'button', button: 't:' + await entry(ids.Alice), down: true }); await sleep(150);
+  check('a Hat Trick vote for your own entry is refused', !(await ev(`__console.instance.trick.votes.has("${ids.Alice}")`)));
+  for (let k = 0; k < 4; k++) A.send({ t: 'button', button: 't:' + await entry(ids.Cara), down: true }); // the 4th is one too many
+  for (let k = 0; k < 3; k++) C.send({ t: 'button', button: 't:' + await entry(ids.Real), down: true });
+  const realBtn = await entry(ids.Alice);
+  for (let k = 0; k < 3; k++) { await pv(`(b=>{b.dispatchEvent(new MouseEvent('mousedown'));b.dispatchEvent(new MouseEvent('mouseup'))})(document.querySelectorAll('#buttons button')[${realBtn}]);1`); await sleep(120); }
+  check('when every vote is in, the entries are unmasked', await waitFor(async () => (await W()) === 'trickReveal', 3000));
+  for (let i = 0; i < 6 && (await W()) === 'trickReveal'; i++) { await ev('__console.instance.advance()'); await sleep(100); }
+  const after = await wscore();
+  check('each Hat Trick vote is worth 200, capped at 3 votes per voter, then the final scores', (await W()) === 'final'
+    && ['Alice', 'Cara', 'Real'].every(n => after[n] - before[n] === 600), JSON.stringify({ before, after }));
+  await ev('__console.menu()'); await sleep(300);
+
   // ---- laptop controls ----
   const key = (code, up = true) => ev(`dispatchEvent(new KeyboardEvent('keydown',{code:'${code}'}));${up ? `dispatchEvent(new KeyboardEvent('keyup',{code:'${code}'}));` : ''}1`);
   await key('Escape'); await sleep(200);
