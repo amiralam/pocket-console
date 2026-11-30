@@ -58,7 +58,7 @@ Messages the phone understands: `config`, `feedback {text, tone: good|bad|info}`
   title: 'Orb Smash',
   hint: 'How to hold the phone',
   inputs: ['pointer', 'swing'],  // any of pointer | swing | tilt | motion
-  buttons: [{ id: 'a', label: 'A', color: '#e0a532' }],
+  buttons: [{ id: 'a', label: 'A' }],  // optional color: '#rrggbb' for meaning, never a player color
   choice: true,                  // optional: the buttons are a one-of-N pick (an answer, a vote);
                                  // the phone keeps the last pick highlighted until the next config
   pointer: { rangeX: 28, rangeY: 20 },         // optional tuning, degrees to screen edge
@@ -76,7 +76,7 @@ In the main menu the platform sends three buttons, `prev`, `play` and `next`, so
 ## Adding a game
 
 1. Copy `public/games/_template/` to `public/games/<id>/`.
-2. Edit `meta.json` and `game.js` (config + `create(api)`). `meta.json` holds the menu card: `name`, `description`, `tagline` (one short line), `controls` (e.g. `["Tilt", "Tap"]`), `accent` (the game's color) and `players`. Optional art in the folder: `cover.webp` (3:2 key art for the menu card; `icon.svg` is the fallback) and `bg.webp` (16:9, for the game to draw behind itself).
+2. Edit `meta.json` and `game.js` (config + `create(api)`). `meta.json` holds the menu card: `name`, `description`, `tagline` (one short line), `controls` (e.g. `["Tilt", "Tap"]`), `accent` (the game's color) and `players`. Optional art in the folder: `cover.webp` (16:9 key art for the menu card, cropped to fit, so keep the subject in the middle; `icon.svg` is the fallback) and `bg.webp` (16:9, for the game to draw behind itself).
 3. Reload the laptop page. The game appears in the menu. Phones stay connected.
 
 The `api` object is documented at the top of `_template/game.js` and defined in `public/console/platform.js`. `api.ui` (`public/console/ui.js`) is the shared look, "Sketchbook": warm paper, ink outlines and flat gouache color, Fraunces for display type, the system sans for UI text and Caveat (role `hand`) for small asides; the fonts are served from `public/fonts`. It has a type scale that grows with the screen, paper cards with an ink outline and a hard shadow (`ui.panel`), paper surfaces (`ui.paper`, `ui.grain`), the player strip, the timer, the results screen and keycap hints. Use it so every game reads the same from the couch. Text drawn straight onto a painted scene should pass `shadow: true`, which gives it a paper outline.

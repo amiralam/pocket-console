@@ -132,7 +132,10 @@ export default {
     // Same timing as the verdict drawing: each vote drops with a pencil tick, then the stamp lands
     // on the Faker with the caught / got-away sting.
     function verdictSounds(el) {
-      while (reveal.votes < votes.size && el > 0.2 + reveal.votes * 0.15) snd.vote.play({ vol: 0.45, rate: 1 + reveal.votes++ * 0.06 });
+      while (reveal.votes < votes.size && el > 0.2 + reveal.votes * 0.15) {
+        const i = reveal.votes++;
+        snd.vote.play({ vol: 0.45, rate: 1 + i * 0.06 }) || audio.tone(600 + i * 60, 0.06, 'sine', 0.12);
+      }
       if (reveal.stamped || el < 0.4 + votes.size * 0.15 + 0.4 + 0.15) return;
       reveal.stamped = true;
       snd.stamp.play({ vol: 0.9 }) || audio.noise(0.12, 0.5, 'lowpass', 400);
@@ -207,7 +210,7 @@ export default {
         roundResult = { caught: false, text: `${accused} The Faker got away this round (+${PTS.survive}).`, tally };
       }
       reveal = { votes: 0, stamped: false };
-      snd.flash.play({ vol: 0.7 }); // the lineup photo
+      snd.flash.play({ vol: 0.7 }) || audio.noise(0.15, 0.3, 'highpass', 3000); // the lineup photo
       go('verdict', T.verdict);
       layout({ title: caught ? 'Caught!' : 'Not caught', hint: 'Look at the laptop.' });
     }

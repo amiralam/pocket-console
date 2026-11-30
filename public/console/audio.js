@@ -74,12 +74,15 @@ export function createAudio() {
     return e;
   }
   // Decodes a copy, so the compressed bytes stay around and a released music buffer can be decoded again.
+  // A file that is missing or will not decode is marked failed and never retried; retrying would spin
+  // forever on promises that are already settled and freeze the page.
   function decode(e) {
     const dc = decoder();
-    if (!dc || e.buf || e.decoding) return e.decoding;
+    if (!dc || e.buf || e.decoding || e.failed) return e.decoding;
     e.decoding = e.bytes
       .then(b => (b ? dc.decodeAudioData(b.slice(0)) : null))
-      .then(buf => { e.buf = buf; }, () => { e.buf = null; })
+      .catch(() => null)
+      .then(buf => { e.buf = buf; e.failed = !buf; })
       .finally(() => { e.decoding = null; });
     return e.decoding;
   }
@@ -148,7 +151,7 @@ export function createAudio() {
       return;
     }
     const e = load(w.url, true);
-    if (!e.buf) { decode(e)?.then(() => { if (wanted === w && !song) startWanted(fade); }); return; }
+    if (!e.buf) { decode(e)?.then(() => { if (wanted === w && !song && e.buf) startWanted(fade); }); return; }
     const [a, z] = edges(e);
     const src = ac.createBufferSource(); src.buffer = e.buf;
     src.loop = true; src.loopStart = a; src.loopEnd = z;

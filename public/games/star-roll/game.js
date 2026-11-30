@@ -61,7 +61,8 @@ export default {
       const t = api.now();
       if (speed < 220 || t - (b.bumpT || 0) < 0.09) return;
       b.bumpT = t;
-      snd.bump.play({ vol: Math.min(0.9, speed / 900), rate: 0.92 + Math.random() * 0.16, pan: panAt(b.x) });
+      snd.bump.play({ vol: Math.min(0.9, speed / 900), rate: 0.92 + Math.random() * 0.16, pan: panAt(b.x) })
+        || audio.noise(0.06, Math.min(0.3, speed / 2400), 'lowpass', 500);
     }
 
     // ---------- art ----------
