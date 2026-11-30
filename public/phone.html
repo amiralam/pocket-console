@@ -4,103 +4,167 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#efe6d3">
+<meta name="color-scheme" content="light">
 <title>Motion Controller</title>
 <style>
+  /* "Sketchbook": cream paper, ink linework, flat gouache fills, hard offset shadows instead of glows. */
+  @font-face { font-family: "Fraunces"; src: url(/fonts/fraunces.woff2) format("woff2"); font-weight: 300 900; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Caveat"; src: url(/fonts/caveat.woff2) format("woff2"); font-weight: 500 700; font-style: normal; font-display: swap; }
   :root {
-    --c: #4dabff; --bg: #06081a; --fg: #f5f6ff;
-    --dim: rgba(235,238,255,.62); --faint: rgba(235,238,255,.38);
-    --glass: rgba(255,255,255,.07); --glass-hi: rgba(255,255,255,.12); --hair: rgba(255,255,255,.14);
-    --ok: #30d158; --warn: #ff9f0a; --bad: #ff453a;
+    color-scheme: light;
+    /* --c is this player's colour (set on welcome), --on-c the text that reads on it (ink or paper, picked in JS).
+       Before a colour arrives the page is plain ink. --c is only ever a fill, outlined in ink, never text. */
+    --c: #2a2420; --on-c: #f7f1e3;
+    --paper: #efe6d3; --paper-2: #f7f1e3; --paper-3: #e5d9c0;
+    --ink: #2a2420; --ink-dim: rgba(42,36,32,.68); --ink-faint: rgba(42,36,32,.45); --hair: rgba(42,36,32,.16);
+    --ok: #3e8e5e; --warn: #e0662a; --bad: #c43d33;
+    --ok-ink: color-mix(in srgb, var(--ok) 75%, var(--ink));   /* status colours darkened for small text */
+    --bad-ink: color-mix(in srgb, var(--bad) 80%, var(--ink));
+    --serif: "Fraunces", Georgia, serif;
+    --hand: "Caveat", "Marker Felt", cursive;
+    --sans: -apple-system, system-ui, sans-serif;
     --ease-out: cubic-bezier(.22,1,.36,1);       /* critically damped feel, no overshoot */
     --ease-bounce: cubic-bezier(.34,1.45,.64,1);  /* small overshoot, only after a press or hit */
-    --round: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+    --gl: max(18px, env(safe-area-inset-left)); --gr: max(18px, env(safe-area-inset-right));
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  html, body { margin: 0; height: 100%; color: var(--fg); font: 17px/1.45 -apple-system, system-ui, sans-serif; overflow: hidden; touch-action: none; }
+  html, body { margin: 0; height: 100%; color: var(--ink); font: 17px/1.45 var(--sans); overflow: hidden; touch-action: none; }
   body {
-    background-color: var(--bg);
-    background-image:
-      radial-gradient(110% 55% at 50% -12%, color-mix(in srgb, var(--c) 38%, transparent), transparent 72%),
-      radial-gradient(80% 40% at 50% 112%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%);
-    transition: background-color .6s;
+    background-color: var(--paper);
+    /* paper grain: one static noise tile, painted once */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .14 0 0 0 0 .12 0 0 0 .7 -.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
   }
+  h1, #title, #pname, #score, #diagSummary { font-family: var(--serif); font-variation-settings: "SOFT" 50; }
   .screen { position: absolute; inset: 0; display: flex; flex-direction: column;
-    padding: max(16px, env(safe-area-inset-top)) 18px max(16px, env(safe-area-inset-bottom)); }
+    padding: max(16px, env(safe-area-inset-top)) var(--gr) max(16px, env(safe-area-inset-bottom)) var(--gl); }
   .hidden { display: none !important; }
-  .glass { background: var(--glass); border: 1px solid var(--hair);
-    -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.10); }
-  button { font: inherit; border: 0; color: #06081a; background: var(--c); font-weight: 700; cursor: pointer;
-    transition: transform .32s var(--ease-bounce), filter .2s, opacity .2s; }
-  button:active, button.down { transform: scale(.95); filter: brightness(1.12); transition-duration: 70ms; transition-timing-function: ease-out; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* a flat paper card (the class name is historical) */
+  .glass { background: var(--paper-2); border: 2px solid var(--ink); box-shadow: 0 var(--lift, 4px) 0 var(--ink); }
+  /* buttons: a gouache fill with an ink outline, standing on a hard shadow that collapses when pressed */
+  button { font: inherit; font-weight: 700; color: var(--on-c); background: var(--c); border: 2.5px solid var(--ink); cursor: pointer;
+    box-shadow: var(--ring, 0 0 #0000), 0 var(--lift, 5px) 0 var(--ink);
+    transition: transform .3s var(--ease-bounce), box-shadow .3s var(--ease-bounce), opacity .2s; }
+  button:active, button.down { transform: translateY(calc(var(--lift, 5px) - 1px)); box-shadow: var(--ring, 0 0 #0000), 0 1px 0 var(--ink);
+    transition-duration: 60ms; transition-timing-function: ease-out; }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
   /* ---------- setup ---------- */
-  #setup { justify-content: center; gap: 0; }
-  .hero { display: grid; place-items: center; width: 96px; height: 96px; margin: 0 auto 22px; border-radius: 28px; }
-  .hero svg { width: 52px; height: 52px; }
-  .hero .arc { stroke: var(--c); animation: wave 2.4s var(--ease-out) infinite; transform-origin: 26px 26px; }
+  /* auto margins centre the column and drop to 0 when it is taller than the screen, which then scrolls */
+  #setup { overflow-y: auto; touch-action: pan-y; }
+  #setup > :first-child { margin-top: auto; }
+  #setup > :last-child { margin-bottom: auto; }
+  .hero { flex: none; display: grid; place-items: center; width: 80px; height: 80px; margin: 0 auto 22px; border-radius: 22px; color: var(--ink);
+    --lift: 5px; rotate: -4deg; }
+  .hero svg { width: 46px; height: 46px; }
+  .hero .arc { stroke: var(--ink); animation: wave 2.4s var(--ease-out) infinite; }
   .hero .arc.b { animation-delay: .3s; }
-  @keyframes wave { 0%,100% { opacity: .25; } 40% { opacity: 1; } }
-  h1 { margin: 0; text-align: center; font: 800 34px/1.08 var(--round); letter-spacing: -.02em; }
-  .lead { color: var(--dim); text-align: center; margin: 10px 8px 26px; }
-  .steps { list-style: none; padding: 6px 0; margin: 0 0 18px; border-radius: 20px; }
-  .steps li { display: flex; align-items: center; gap: 12px; padding: 10px 16px; color: var(--dim); font-size: 15px; }
-  .steps b { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%;
-    background: var(--glass-hi); color: var(--fg); font: 700 14px var(--round); }
-  input { width: 100%; padding: 16px 18px; font-size: 19px; border-radius: 16px; border: 1px solid var(--hair);
-    background: rgba(255,255,255,.06); color: var(--fg); outline: none; -webkit-user-select: text; user-select: text;
-    transition: border-color .2s, box-shadow .2s; }
-  input::placeholder { color: var(--faint); }
-  input:focus { border-color: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent); }
-  #setupErr { min-height: 22px; margin: 10px 4px; font-size: 14px; color: var(--bad); }
-  #startBtn { margin-top: 8px; padding: 19px; font: 700 20px var(--round); border-radius: 18px;
-    box-shadow: 0 12px 32px -10px color-mix(in srgb, var(--c) 70%, transparent); }
-  .fine { text-align: center; color: var(--faint); font-size: 13px; margin-top: 14px; }
+  @keyframes wave { 0%,100% { opacity: .2; } 40% { opacity: 1; } }
+  h1 { margin: 0; text-align: center; font-size: clamp(31px, 9vw, 38px); font-weight: 800; line-height: 1.04; letter-spacing: -.02em; }
+  .lead { color: var(--ink-dim); text-align: center; margin: 10px 8px 26px; text-wrap: balance; }
+  .field-label { display: block; margin: 0 4px 4px; font: 700 24px/1.1 var(--hand); color: var(--ink); }
+  input { flex: none; width: 100%; padding: 15px 16px; font: 500 19px var(--sans); border-radius: 14px; border: 2px solid var(--ink);
+    background: var(--paper-3); color: var(--ink); outline: none; -webkit-user-select: text; user-select: text;
+    box-shadow: inset 0 4px 0 rgba(42,36,32,.07); transition: background-color .2s, box-shadow .2s; }
+  input::placeholder { color: var(--ink-faint); }
+  input:focus { background: var(--paper-2); box-shadow: 0 4px 0 var(--ink); }
+  #setupErr { min-height: 22px; margin: 10px 4px; font-size: 14px; font-weight: 600; color: var(--bad-ink); }
+  #setupErr:empty { min-height: 8px; }
+  #startBtn { flex: none; padding: 17px; font: 700 21px var(--serif); border-radius: 16px; min-height: 60px;
+    background: var(--ink); color: var(--paper-2); --ring: inset 0 0 0 2px var(--paper-2); }
+  .notice { display: flex; gap: 10px; align-items: center; margin: 22px 4px 0; padding: 12px 14px; border-radius: 14px;
+    font-size: 15px; color: var(--ink-dim); background: var(--paper-2); border: 1.5px dashed var(--ink-dim); }
+  .notice svg { flex: none; width: 22px; height: 22px; color: var(--ink); }
+  .notice b { color: var(--ink); }
+  .fine { text-align: center; color: var(--ink-dim); font-size: 13px; margin: 14px 12px 0; text-wrap: balance; }
+  @media (max-height: 640px) {
+    .hero { width: 62px; height: 62px; margin-bottom: 14px; border-radius: 18px; }
+    .hero svg { width: 36px; height: 36px; }
+    .lead { margin-bottom: 16px; }
+    .notice { margin-top: 16px; }
+  }
 
   /* ---------- controller ---------- */
-  #ctrl { gap: 12px; }
-  #top { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-  .chip { display: flex; align-items: center; gap: 9px; padding: 7px 14px 7px 9px; border-radius: 999px; min-width: 0; }
-  #dot { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent), 0 0 16px var(--c); }
-  #pname { font: 700 17px var(--round); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #link { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
-    background: var(--glass); color: var(--dim); border: 1px solid var(--hair); }
-  #link i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); transition: background .3s; }
-  #link.ok i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-  #link.bad i { background: var(--bad); }
+  #ctrl { gap: 14px; }
+  #top { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+  .chip { display: flex; align-items: center; gap: 10px; padding: 2px 16px 2px 2px; border-radius: 999px; min-width: 0; --lift: 3px; }
+  /* player badge: their colour in an ink ring, with their character from the console drawn over it */
+  #dot { flex: none; position: relative; width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
+    background: var(--c); box-shadow: 0 0 0 2px var(--ink); }
+  #av { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: translateY(7%) scale(1.12); -webkit-user-drag: none; }
+  #pname { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #link { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; min-width: 44px; padding: 0 13px; border-radius: 999px;
+    font: 600 13px var(--sans); background: var(--paper-2); color: var(--ink); border-width: 2px; --lift: 3px; flex: none; }
+  #link i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--ink); transition: background .3s; }
+  #link.ok { padding: 0; width: 44px; }                 /* healthy: just the dot */
+  #link.ok span { display: none; }
+  #link.ok i { background: var(--ok); }
+  #link.warn { background: color-mix(in srgb, var(--warn) 22%, var(--paper-2)); }
   #link.warn i { animation: blink 1s ease-in-out infinite; }
+  #link.bad { background: color-mix(in srgb, var(--bad) 20%, var(--paper-2)); }
+  #link.bad i { background: var(--bad); }
   @keyframes blink { 50% { opacity: .3; } }
-  #score { margin-left: auto; font: 800 30px/1 var(--round); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .spacer { flex: 1; }
+  #recenter { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--ink); --lift: 3px; }
+  #recenter svg { width: 22px; height: 22px; }
+  #score { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums lining-nums; padding-right: 2px; }
+  #score:empty { display: none; }
   #score.bump { animation: bump .45s var(--ease-bounce); }
-  @keyframes bump { 0% { transform: scale(1); } 30% { transform: scale(1.25); color: var(--c); } 100% { transform: scale(1); } }
+  @keyframes bump { 0% { transform: scale(1); } 30% { transform: scale(1.28) rotate(-4deg); } 100% { transform: scale(1); } }
 
-  #pad { flex: 1; min-height: 0; border-radius: 32px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; position: relative; overflow: hidden; padding: 20px 18px;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 0 0 1.5px color-mix(in srgb, var(--c) 55%, transparent),
-                0 24px 60px -24px color-mix(in srgb, var(--c) 60%, transparent); }
-  #title { font: 800 28px/1.1 var(--round); letter-spacing: -.015em; }
-  #hint { color: var(--dim); font-size: 15px; margin-top: 8px; max-width: 300px; }
-  #tapHint { color: var(--faint); font-size: 13px; margin-top: 12px; }
-  #flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, var(--c), transparent 75%); opacity: 0; pointer-events: none; }
+  #pad { flex: 1; min-height: 0; border-radius: 18px; display: flex; flex-direction: column; align-items: stretch; --lift: 5px;
+    text-align: center; position: relative; overflow: hidden; padding: 20px 18px; }
+  /* auto margins center the stack, and drop to 0 when it overflows, so the top always stays visible */
+  #stack { margin-block: auto; display: flex; flex-direction: column; align-items: center; min-height: 0; }
+  #title { font-size: 30px; font-weight: 700; line-height: 1.1; letter-spacing: -.015em; text-wrap: balance; }
+  #hint { color: var(--ink-dim); font-size: 15px; margin-top: 8px; max-width: 320px; text-wrap: balance; transition: opacity .6s var(--ease-out); }
+  #tapHint { font: 700 22px/1.1 var(--hand); color: var(--ink); margin-top: 12px; rotate: -2deg; }
+  /* tap-to-swing: a flat blot of the player's colour where the finger landed */
+  #pad::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at var(--rx, 50%) var(--ry, 50%), color-mix(in srgb, var(--c) 32%, transparent) 0 70px, transparent 71px); }
+  #pad.ripple::after { animation: ripple .45s var(--ease-out); }
+  @keyframes ripple { from { opacity: 1; } to { opacity: 0; } }
 
-  /* live input view: continuous feedback while you move the phone */
-  #viz { position: relative; width: 150px; height: 150px; margin-bottom: 18px; flex: none; }
-  #viz .well { position: absolute; inset: 0; border-radius: 50%; background: rgba(0,0,0,.22); border: 1px solid var(--hair); }
-  #viz .well::before, #viz .well::after { content: ''; position: absolute; background: var(--hair); }
-  #viz .well::before { left: 50%; top: 14px; bottom: 14px; width: 1px; }
-  #viz .well::after { top: 50%; left: 14px; right: 14px; height: 1px; }
-  #viz .ring { position: absolute; inset: -8px; border-radius: 50%; --p: 0;
-    background: conic-gradient(var(--c) calc(var(--p) * 1turn), rgba(255,255,255,.07) 0);
-    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
-            mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
-  #bubble { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #fff8, transparent 55%), var(--c);
-    box-shadow: 0 0 22px var(--c); will-change: transform; }
+  /* in the flow, above the stack: it pushes content down instead of covering the private card */
+  #banner { position: relative; z-index: 3; flex: none; margin: -6px -4px 14px; padding: 10px 14px; border-radius: 12px; text-align: left;
+    font: 700 15px/1.3 var(--sans); color: var(--ink); background: color-mix(in srgb, var(--warn) 20%, var(--paper-2));
+    border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+  #banner.bad { background: color-mix(in srgb, var(--bad) 18%, var(--paper-2)); }
+
+  /* live input view: continuous feedback while you move the phone. A sunk paper well with drawn rings. */
+  #viz { --vz: 150px; position: relative; width: var(--vz); height: var(--vz); margin-bottom: 18px; flex: none; }
+  #viz .well { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--ink);
+    background:
+      radial-gradient(circle, transparent 32.6%, var(--ink-faint) 33% 33.7%, transparent 34.1% 65.6%, var(--ink-faint) 66% 66.7%, transparent 67.1%),
+      var(--paper-3);
+    box-shadow: inset 0 5px 0 rgba(42,36,32,.07); }
+  #viz .well::before, #viz .well::after { content: ''; position: absolute; background: var(--ink-faint); }
+  #viz .well::before { left: calc(50% - .5px); top: 12%; bottom: 12%; width: 1px; }
+  #viz .well::after { top: calc(50% - .5px); left: 12%; right: 12%; height: 1px; }
+  /* swing power: a gauge with drawn ticks that fills with the player's colour */
+  #viz .ring { position: absolute; inset: -12px; border-radius: 50%; --p: 0; border: 2px solid var(--ink);
+    background: conic-gradient(var(--c) calc(var(--p) * 1turn), transparent 0),
+      repeating-conic-gradient(var(--ink-faint) 0 1.2deg, transparent 1.2deg 7.5deg), var(--paper-3);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px)); }
+  /* the marble: flat colour, ink outline, a painted highlight, a hard shadow */
+  #bubble { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px; border-radius: 50%;
+    border: 2px solid var(--ink);
+    background: radial-gradient(circle at 34% 30%, var(--paper-2) 0 16%, transparent 17%), var(--c);
+    box-shadow: 0 3px 0 var(--ink); will-change: transform; }
   #viz.hit #bubble { animation: hit .4s var(--ease-bounce); }
   @keyframes hit { 0% { scale: 1; } 25% { scale: 1.6; } 100% { scale: 1; } }
 
-  #feedback { position: absolute; top: 18px; left: 0; right: 0; font: 900 40px/1 var(--round); letter-spacing: -.02em; pointer-events: none; opacity: 0; }
+  /* hit / miss stamp */
+  #feedback { position: absolute; top: 18px; left: 0; right: 0; z-index: 2; width: fit-content; max-width: calc(100% - 32px); margin-inline: auto;
+    padding: 3px 18px 6px; border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink);
+    background: var(--c); color: var(--on-c); font: 900 36px/1.05 var(--serif); letter-spacing: -.01em;
+    pointer-events: none; opacity: 0; rotate: -3deg; text-wrap: balance; }
+  #feedback[data-tone="bad"] { background: var(--bad); color: var(--paper-2); }
+  #feedback[data-tone="info"] { background: var(--paper-2); color: var(--ink); }
+  #feedback:empty { visibility: hidden; }
   #feedback.show { animation: pop .7s var(--ease-out) forwards; }
   @keyframes pop {
     0% { opacity: 0; transform: translateY(8px) scale(.7); }
@@ -109,89 +173,167 @@
     75% { opacity: 1; }
     100% { opacity: 0; transform: translateY(-6px); }
   }
+  /* full-screen flash, so peripheral vision catches a hit while you watch the TV */
+  #flash { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; }
+  #flash.good { background: color-mix(in srgb, var(--c) 55%, transparent); box-shadow: inset 0 0 0 14px var(--c); }
+  #flash.bad { background: color-mix(in srgb, var(--bad) 14%, transparent); box-shadow: inset 0 0 0 10px var(--bad), inset 0 0 0 12.5px var(--ink); }
 
-  #card { width: 100%; border-radius: 22px; padding: 16px 18px; margin-bottom: 18px; text-align: left;
-    background: rgba(255,255,255,.10); border: 1px solid var(--hair); }
-  #card.in { animation: materialize .45s var(--ease-out); }
-  @keyframes materialize { from { opacity: 0; transform: scale(.94); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-  #card .ct { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
-  #card .cx { font: 800 23px/1.2 var(--round); letter-spacing: -.01em; margin-top: 6px; }
-  #card .cs { font-size: 15px; color: var(--c); margin-top: 10px; font-weight: 700; }
+  /* the private card: an index card with a strip of the player's colour along the top */
+  #card { flex: none; width: 100%; border-radius: 16px; padding: 0 0 18px; margin-bottom: 18px; text-align: left;
+    background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 5px 0 var(--ink); }
+  #card::before { content: ''; display: block; height: 14px; margin-bottom: 13px; border-radius: 14px 14px 0 0; background: var(--c); border-bottom: 2px solid var(--ink); }
+  #card.in { animation: deal .45s var(--ease-out); }
+  @keyframes deal { from { opacity: 0; transform: translateY(-10px) rotate(-2deg); } to { opacity: 1; transform: none; } }
+  #card .ct { padding: 0 18px; font: 700 12.5px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-dim); }
+  #card .ct:empty { display: none; }
+  #card .cx { padding: 0 18px; margin-top: 6px; font: 700 clamp(24px, 6.6vw, 30px)/1.16 var(--serif); font-variation-settings: "SOFT" 50;
+    letter-spacing: -.01em; color: var(--ink); text-wrap: pretty; }
+  #card .cs { margin: 12px 18px 0; padding-top: 10px; border-top: 1.5px dashed rgba(42,36,32,.32);
+    font: 600 16px/1.35 var(--sans); color: var(--ink); }
+  #card .cs:empty { display: none; }
 
-  #buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+  #buttons { display: grid; gap: 14px; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; flex: none; height: var(--bh, auto); padding-bottom: 6px; }
   #buttons:empty { display: none; }
-  #buttons button { flex: 1 1 40%; min-height: 76px; padding: 18px 12px; font: 800 21px/1.15 var(--round); letter-spacing: .01em; border-radius: 24px;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 10px 24px -12px color-mix(in srgb, var(--c) 80%, transparent); }
-  #recenter { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; font-size: 15px; font-weight: 600;
-    border-radius: 16px; color: var(--fg); }
-  #recenter svg { width: 18px; height: 18px; }
+  #buttons[data-n="1"] { grid-template-columns: 1fr; --bh: clamp(96px, 22vh, 200px); }
+  #buttons[data-n="2"] { --bh: clamp(110px, 28vh, 280px); }
+  #buttons[data-n="3"] { grid-template-columns: repeat(3, 1fr); --bh: clamp(96px, 18vh, 170px); }
+  #buttons[data-n="3"].choice { grid-template-columns: 1fr; --bh: clamp(204px, 36vh, 330px); } /* stacked: no name gets a bigger target */
+  #buttons[data-n="4"] { --bh: clamp(196px, 38vh, 350px); }
+  #buttons[data-n="many"] { grid-auto-rows: minmax(76px, auto); }
+  #buttons button { position: relative; min-height: 64px; padding: 12px; font: 800 clamp(21px, 6vw, 28px)/1.15 var(--serif); font-variation-settings: "SOFT" 50;
+    letter-spacing: .01em; border-radius: 18px; --lift: 6px; overflow: hidden; text-overflow: ellipsis; }
+  /* after a pick the others fade to a pale wash with ink labels: still readable, and still tappable to change the answer */
+  #buttons.has-pick button:not(.picked):not(.self) { background: color-mix(in srgb, var(--c) 40%, var(--paper-2)) !important; color: var(--ink); }
+  /* the picked answer stays pressed in, ringed in ink */
+  #buttons button.picked { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); outline: 3px solid var(--ink); outline-offset: 3px; }
+  #buttons button.picked::after, #buttons button.self::after { position: absolute; top: 9px; right: 10px; padding: 1px 9px 2px; border-radius: 999px;
+    background: var(--paper-2); color: var(--ink); border: 1.5px solid var(--ink); font: 700 12px/1.4 var(--sans); letter-spacing: .08em; }
+  #buttons button.picked::after { content: '\2713  PICKED'; }
+  #buttons button.picked, #buttons button.self { padding-top: 34px; } /* keep the name clear of the tag */
+  /* you cannot pick yourself: hatched out, flat, with a note */
+  #buttons button.self { opacity: 1 !important; pointer-events: none; transform: none; box-shadow: none; color: var(--ink-dim);
+    background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 30%, var(--paper-2)) 0 9px, var(--paper-2) 9px 18px) !important;
+    border-style: dashed; border-color: var(--ink-dim); }
+  #buttons button.self::after { content: 'that\2019s you'; font: 700 19px/1 var(--hand); letter-spacing: 0; padding: 3px 10px 4px; rotate: 3deg; }
+  #ctrl.link-bad #buttons { opacity: .35; pointer-events: none; }
 
-  #diag { position: absolute; left: 12px; right: 12px; top: calc(max(16px, env(safe-area-inset-top)) + 54px); z-index: 5;
-    border-radius: 20px; padding: 14px; background: rgba(10,12,32,.9); transform-origin: 30% 0; /* grows out of the pill */
-    animation: materialize .3s var(--ease-out); }
-  #diag header { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 15px; margin-bottom: 8px; }
-  #diag header button { background: var(--glass-hi); color: var(--fg); padding: 6px 12px; border-radius: 999px; font-size: 13px; }
-  #status { font: 12px/1.55 ui-monospace, Menlo, monospace; color: var(--dim); white-space: pre-wrap; }
-  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  /* ---------- layouts per mode (set from the game's config + card) ---------- */
+  /* motion: the pad is the hero (aim field / tilt well); title top-left, hint as a caption that fades */
+  #ctrl[data-mode="motion"] #viz { --vz: min(74vw, 44vh); margin-bottom: 0; }
+  #ctrl[data-mode="motion"].has-buttons #viz { --vz: min(64vw, 36vh); }
+  #ctrl[data-mode="motion"] #title { position: absolute; top: 18px; left: 22px; right: 22px; text-align: left; font-size: 23px; }
+  #ctrl[data-mode="motion"] #hint { position: absolute; left: 22px; right: 22px; bottom: 16px; max-width: none; margin: 0; }
+  #ctrl[data-mode="motion"] #hint.quiet { opacity: 0; }
+  #ctrl[data-mode="motion"] #feedback { top: calc(50% - 30px); font-size: 46px; }
+  #ctrl.has-banner[data-mode="motion"] #title { opacity: 0; }
+  #ctrl #feedback[data-tone="info"] { font-size: 25px; font-weight: 700; line-height: 1.15; padding: 6px 16px 8px; } /* notes, not hits */
+  /* card: a small title above the private card, which is the hero */
+  #ctrl[data-mode="card"] #title { order: -1; font: 700 14px/1.3 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 12px; }
+  #ctrl[data-mode="card"] #viz { --vz: min(46vw, 22vh); margin: 16px 0 14px; } /* the swing ring reaches 12px past the box */
+  #ctrl[data-mode="card"] #hint.dup, #ctrl[data-mode="card"] #title.dup { display: none; }
+  #ctrl[data-mode="card"] #feedback { top: auto; bottom: 18px; }
+
+  /* short screens (iPhone SE, Safari with its bars): tighter card and pad so a 4-name vote still fits */
+  @media (max-height: 640px) and (orientation: portrait) {
+    #ctrl { gap: 10px; }
+    #pad { padding: 12px; }
+    #card { margin-bottom: 10px; padding-bottom: 12px; }
+    #card::before { height: 10px; margin-bottom: 9px; }
+    #card .cx { font-size: 21px; }
+    #card .cs { margin-top: 8px; padding-top: 7px; font-size: 15px; }
+    #ctrl[data-mode="card"] #title { margin-bottom: 8px; font-size: 13px; }
+    #ctrl[data-mode="card"] #viz { margin: 14px 0 10px; }
+    #hint { font-size: 14px; }
+    #buttons[data-n="4"] { --bh: clamp(150px, 34vh, 350px); }
+  }
+
+  #scrim { position: fixed; inset: 0; z-index: 5; background: rgba(42,36,32,.4); }
+  #diag { position: absolute; left: 12px; right: 12px; top: calc(max(16px, env(safe-area-inset-top)) + 58px); z-index: 6;
+    border-radius: 18px; padding: 14px 16px 16px; --lift: 6px; transform-origin: 30% 0; /* grows out of the pill */
+    animation: deal .3s var(--ease-out); }
+  #diag header { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 15px; margin-bottom: 8px; color: var(--ink-dim); }
+  #diag header button { background: var(--ink); color: var(--paper-2); min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 14px; border-width: 2px; --lift: 3px; }
+  #diagSummary { font-size: 19px; font-weight: 600; line-height: 1.3; margin-bottom: 12px; }
+  #status { font: 12px/1.6 ui-monospace, Menlo, monospace; color: var(--ink-dim); white-space: pre-wrap; padding: 10px 12px; border-radius: 12px;
+    background: var(--paper-3); }
+  #status .ok { color: var(--ok-ink); font-weight: 700; } #status .bad { color: var(--bad-ink); font-weight: 700; }
+
+  /* landscape phones: pad on the left, buttons in a column on the right */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #ctrl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 42%); grid-template-rows: auto minmax(0, 1fr); }
+    #top { grid-column: 1 / -1; }
+    #pad { grid-column: 1; grid-row: 2; padding: 14px; }
+    #buttons { grid-column: 2; grid-row: 2; height: auto; grid-template-columns: 1fr !important; grid-auto-rows: 1fr; }
+    #buttons[data-n="4"] { grid-template-columns: 1fr 1fr !important; }
+    #ctrl:not(.has-buttons) #pad { grid-column: 1 / -1; }
+    #ctrl[data-mode="motion"] #viz { --vz: min(44vw, 54vh, calc(100vh - 200px)); } /* clear of the title and the caption */
+    #ctrl[data-mode="card"] #viz { --vz: min(30vw, 30vh); }
+    #card { margin-bottom: 10px; padding-bottom: 12px; }
+    #card::before { height: 10px; margin-bottom: 9px; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
     button, button:active, button.down { transform: none !important; }
     #feedback.show { animation: fade .7s linear forwards !important; }
     @keyframes fade { 0%,75% { opacity: 1; } 100% { opacity: 0; } }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .glass, #diag { background: #15183a; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    #flash.good { background: none; box-shadow: inset 0 0 0 4px var(--c); }
   }
   @media (prefers-contrast: more) {
-    :root { --dim: rgba(245,246,255,.85); --hair: rgba(255,255,255,.5); }
+    :root { --ink-dim: rgba(42,36,32,.9); --ink-faint: rgba(42,36,32,.72); --hair: rgba(42,36,32,.45); }
   }
 </style>
 </head>
 <body>
 
 <section id="setup" class="screen">
-  <div class="hero glass">
+  <div class="hero glass" aria-hidden="true">
     <svg viewBox="0 0 52 52" fill="none" stroke-width="3" stroke-linecap="round">
-      <rect x="18" y="10" width="16" height="32" rx="4" stroke="#f5f6ff"/>
+      <rect x="18" y="10" width="16" height="32" rx="4" stroke="currentColor"/>
       <path class="arc" d="M10 18a14 14 0 0 0 0 16"/><path class="arc" d="M42 18a14 14 0 0 1 0 16"/>
       <path class="arc b" d="M4 13a22 22 0 0 0 0 26"/><path class="arc b" d="M48 13a22 22 0 0 1 0 26"/>
     </svg>
   </div>
   <h1>Motion Controller</h1>
-  <p class="lead">Your iPhone becomes the controller for the game on the laptop.</p>
-  <ol class="steps glass">
-    <li><b>1</b>Type your name</li>
-    <li><b>2</b>Tap Start, then Allow motion access</li>
-    <li><b>3</b>Hold the phone like a remote</li>
-  </ol>
-  <input id="name" maxlength="12" placeholder="Your name" autocomplete="off" enterkeyhint="go">
-  <p id="setupErr"></p>
+  <p class="lead">Your phone is the controller. The game plays on the big screen.</p>
+  <label class="field-label" for="name">Your name</label>
+  <input id="name" maxlength="12" placeholder="Type your name" autocomplete="off" enterkeyhint="go" aria-label="Your name">
+  <p id="setupErr" role="alert"></p>
   <button id="startBtn">Start</button>
+  <p class="notice">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M3 9a6 6 0 0 0 0 6M21 9a6 6 0 0 1 0 6"/></svg>
+    <span>Safari will ask for motion access next. Tap <b>Allow</b>.</span>
+  </p>
+  <p class="fine">The certificate warning before this page was expected: it comes from the laptop on your Wi-Fi.</p>
 </section>
 
 <section id="ctrl" class="screen hidden">
   <div id="top">
-    <div class="chip glass"><div id="dot"></div><div id="pname"></div></div>
-    <button id="link" aria-label="Connection details"><i></i><span>Connecting</span></button>
-    <div id="score"></div>
+    <div class="chip glass"><div id="dot" aria-hidden="true"><img id="av" alt="" hidden draggable="false"></div><div id="pname"></div></div>
+    <button id="link" aria-label="Connection: connecting"><i aria-hidden="true"></i><span>Connecting</span></button>
+    <div class="spacer"></div>
+    <button id="recenter" class="glass hidden" aria-label="Re-center">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    </button>
+    <div id="score" aria-label="Score"></div>
   </div>
   <div id="pad" class="glass">
-    <div id="flash"></div>
-    <div id="feedback"></div>
-    <div id="card" class="hidden"><div class="ct"></div><div class="cx"></div><div class="cs"></div></div>
-    <div id="viz" class="hidden"><div class="ring"></div><div class="well"></div><div id="bubble"></div></div>
-    <div id="title">Connecting...</div>
-    <div id="hint"></div>
-    <div id="tapHint" class="hidden">No motion? Tap here to swing.</div>
+    <div id="banner" class="hidden" role="status"></div>
+    <div id="feedback" aria-live="polite"></div>
+    <div id="stack">
+      <div id="card" class="hidden" role="status"><div class="ct"></div><div class="cx"></div><div class="cs"></div></div>
+      <div id="viz" class="hidden" aria-hidden="true"><div class="ring"></div><div class="well"></div><div id="bubble"></div></div>
+      <div id="title">Connecting...</div>
+      <div id="hint"></div>
+      <div id="tapHint" class="hidden">No motion? Tap here instead.</div>
+    </div>
   </div>
   <div id="buttons"></div>
-  <button id="recenter" class="glass hidden">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-    Re-center: point at the screen, then tap
-  </button>
-  <div id="diag" class="glass hidden">
+  <div id="flash" aria-hidden="true"></div>
+  <div id="scrim" class="hidden"></div>
+  <div id="diag" class="glass hidden" role="dialog" aria-modal="true" aria-label="Connection details">
     <header>Connection details <button id="diagClose">Done</button></header>
+    <div id="diagSummary"></div>
     <div id="status">starting...</div>
   </div>
 </section>
@@ -214,10 +356,39 @@
 
   const st = { perm: '-', conn: 'connecting', mode: 'ws', alpha: null, beta: null, gamma: null, swings: 0, motionEvents: 0, peak: 0 };
   let cfg = { v: -1, inputs: [], buttons: [] };
-  let ws = null, httpQueue = [], myName = 'Player';
+  let ws = null, httpQueue = [], myName = 'Player', myId = null, startedAt = 0;
   let calib = null, lastAim = null, lastTilt = null, lastSwing = 0, lastMotion = null;
+  let cfgSwings = 0, hintTimer = 0, lastPress = 0;
+  let myColor = null;
   const has = k => (cfg.inputs || []).includes(k);
+
+  // Text colour for a fill: whichever of ink or paper has the higher WCAG contrast on it.
+  const INK = '#2a2420', PAPER = '#f7f1e3';
+  const lum = hex => [0, 2, 4].reduce((s, i, k) => {
+    let v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    v = v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+    return s + v * [.2126, .7152, .0722][k];
+  }, 0);
+  function onColor(c) {
+    let h = String(c || '').trim().replace('#', '');
+    if (/^[0-9a-f]{3}$/i.test(h)) h = h.replace(/./g, x => x + x);
+    if (!/^[0-9a-f]{6}$/i.test(h)) return INK;
+    const l = lum(h), ratio = o => { const x = lum(o.slice(1)); return (Math.max(l, x) + .05) / (Math.min(l, x) + .05); };
+    return ratio(PAPER) > ratio(INK) ? PAPER : INK;
+  }
+  // The console's illustrated cast: one character per player colour.
+  const AVATARS = { '#d2453c': 1, '#4e79a7': 2, '#e0a532': 3, '#4e9a6a': 4 };
+  function setColor(c) {
+    myColor = c;
+    const root = document.documentElement.style;
+    root.setProperty('--c', c); root.setProperty('--on-c', onColor(c));
+    const img = $('av'), n = AVATARS[String(c).toLowerCase()];
+    img.onload = () => { img.hidden = false; };
+    img.onerror = () => { img.hidden = true; };
+    if (n) img.src = `/console/cast/av${n}.webp`; else { img.hidden = true; img.removeAttribute('src'); }
+  }
   const opt = k => ({ ...DEFAULTS[k], ...(cfg[k] || {}) });
+  const motionInput = () => has('pointer') || has('swing') || has('tilt');
 
   // ---------- transport: secure WebSocket, falling back to HTTP polling ----------
   function connectWS() {
@@ -268,7 +439,10 @@
 
   // ---------- messages from the game ----------
   function onServer(m) {
-    if (m.t === 'welcome') document.documentElement.style.setProperty('--c', m.color);
+    if (m.t === 'welcome') {
+      if (m.color && m.color !== myColor) setColor(m.color); // HTTP polling repeats welcome ~30x a second
+      if (m.id && m.id !== myId) { myId = m.id; markSelf(); }
+    }
     else if (m.t === 'full') st.conn = 'game full (4 players max)';
     else if (m.t === 'config') applyConfig(m.config);
     else if (m.t === 'feedback') feedback(m);
@@ -292,16 +466,33 @@
     el.querySelector('.ct').textContent = title;
     el.querySelector('.cx').textContent = text;
     el.querySelector('.cs').textContent = sub;
+    updateMode();
   }
+
+  // The layout follows what the game asks for: a motion pad, a private card, or big buttons.
+  function updateMode() {
+    const cardOn = !$('card').classList.contains('hidden');
+    const btns = (cfg.buttons || []).length;
+    const ctrl = $('ctrl');
+    ctrl.dataset.mode = cardOn ? 'card' : motionInput() ? 'motion' : btns ? 'buttons' : 'idle';
+    ctrl.classList.toggle('has-buttons', btns > 0);
+    // hide the title and hint when the card already says the same thing
+    const ct = $('card').querySelector('.ct').textContent.toLowerCase(), sub = $('card').querySelector('.cs').textContent;
+    $('title').classList.toggle('dup', cardOn && !!cfg.title && ct.startsWith(cfg.title.toLowerCase()));
+    $('hint').classList.toggle('dup', !!sub && sub === (cfg.hint || ''));
+  }
+
+  // Buttons named "p:<playerId>" pick a player; the one that is you is shown but can't be pressed.
+  function markSelf() { for (const el of $('buttons').children) el.classList.toggle('self', !!myId && el.dataset.id === 'p:' + myId); }
 
   function applyConfig(c) {
     if (!c || c.v === cfg.v) return;
+    const sameGame = c.game === cfg.game;
     cfg = { inputs: [], buttons: [], ...c };
     $('title').textContent = cfg.title || '';
     $('hint').textContent = cfg.hint || '';
-    $('score').textContent = '';
+    if (!sameGame) $('score').textContent = ''; // a game keeps its score across its own layout changes
     card(); // a new layout starts with no private card; the game re-sends it after the config
-    $('tapHint').classList.toggle('hidden', !has('swing'));
     // Live input view: a bubble for tilt or aim, a ring that fills with swing power.
     const v = $('viz');
     v.classList.toggle('hidden', !(has('tilt') || has('pointer') || has('swing')));
@@ -309,12 +500,26 @@
     v.querySelector('.ring').classList.toggle('hidden', !has('swing'));
     $('bubble').classList.toggle('hidden', !(has('tilt') || has('pointer')) && !has('swing'));
     $('recenter').classList.toggle('hidden', !(has('pointer') || has('tilt')));
+    // the hint fades after a few swings or 8 s, once the player has read it
+    cfgSwings = 0; $('hint').classList.remove('quiet');
+    clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('quiet'), 8000);
     const box = $('buttons'); box.innerHTML = '';
-    for (const b of cfg.buttons || []) {
+    const list = cfg.buttons || [];
+    box.dataset.n = list.length > 4 ? 'many' : String(list.length);
+    box.classList.toggle('choice', !!cfg.choice);
+    box.classList.remove('has-pick');
+    for (const b of list) {
       const el = document.createElement('button');
       el.textContent = b.label || b.id;
-      if (b.color) { el.style.background = b.color; el.style.setProperty('--c', b.color); }
-      const down = e => { e.preventDefault(); if (el.classList.contains('down')) return; el.classList.add('down'); if (navigator.vibrate) navigator.vibrate(10); send({ t: 'button', button: b.id, down: true }); };
+      el.dataset.id = b.id;
+      if (b.color) { el.style.background = b.color; el.style.setProperty('--c', b.color); el.style.setProperty('--on-c', onColor(b.color)); }
+      const down = e => {
+        e.preventDefault(); if (el.classList.contains('down')) return;
+        el.classList.add('down'); lastPress = performance.now();
+        if (cfg.choice) { for (const o of box.children) o.classList.toggle('picked', o === el); box.classList.add('has-pick'); }
+        if (navigator.vibrate) navigator.vibrate(10);
+        send({ t: 'button', button: b.id, down: true });
+      };
       const up = e => { e.preventDefault(); if (!el.classList.contains('down')) return; el.classList.remove('down'); send({ t: 'button', button: b.id, down: false }); };
       el.addEventListener('touchstart', down, { passive: false });
       el.addEventListener('touchend', up, { passive: false });
@@ -322,16 +527,28 @@
       el.addEventListener('mousedown', down); el.addEventListener('mouseup', up);
       box.appendChild(el);
     }
+    markSelf();
+    updateMode();
     calib = null; // re-center on the next sensor reading for the new game
   }
 
+  let lastFlash = 0;
   function feedback({ text = '', tone = 'good' }) {
     const good = tone === 'good', quiet = tone === 'info';
     const fb = $('feedback');
     fb.textContent = text;
-    fb.style.color = good ? 'var(--c)' : (quiet ? 'var(--dim)' : 'var(--bad)');
+    fb.dataset.tone = good ? 'good' : (quiet ? 'info' : 'bad'); // the stamp's colours live in CSS
     replay(fb, 'show'); // visual, flash and vibration fire on the same frame
-    if (!quiet) { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = good ? .5 : .3; requestAnimationFrame(() => { f.style.transition = 'opacity .4s ease-out'; f.style.opacity = 0; }); }
+    const t = performance.now();
+    if (!quiet && t - lastFlash > 500) { // at most 2 flashes a second
+      lastFlash = t;
+      const f = $('flash');
+      f.className = good ? 'good' : 'bad';
+      f.style.transition = 'none'; f.style.opacity = good ? .45 : 1;
+      requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = `opacity ${good ? 280 : 420}ms ease-out`; f.style.opacity = 0; }));
+    }
+    // a refused pick ("Not yourself") right after a press un-highlights it
+    if (tone === 'bad' && t - lastPress < 600) { for (const o of $('buttons').children) o.classList.remove('picked'); $('buttons').classList.remove('has-pick'); }
     if (navigator.vibrate && !quiet) navigator.vibrate(good ? 30 : [40, 40, 40]); // Android only; iOS ignores
     clearTimeout(feedback.t); feedback.t = setTimeout(() => { fb.textContent = ''; fb.classList.remove('show'); }, 700);
   }
@@ -365,6 +582,11 @@
     best = best || aimHistory[0] || lastAim;
     return best ? { ax: +best.x.toFixed(4), ay: +best.y.toFixed(4) } : {};
   }
+  function swung() {
+    st.swings++;
+    if (++cfgSwings >= 3) $('hint').classList.add('quiet');
+    replay($('viz'), 'hit');
+  }
   function onMotion(e) {
     st.motionEvents++;
     const a = e.acceleration, g = e.accelerationIncludingGravity, r = e.rotationRate;
@@ -382,9 +604,9 @@
     st.peak = Math.max(st.peak * 0.97, strength);
     const now = performance.now();
     if (strength > 1 && now - lastSwing > s.cooldown) {
-      lastSwing = now; st.swings++;
+      lastSwing = now;
       send({ t: 'swing', power: +strength.toFixed(2), ...(has('pointer') ? aimBeforeFlick() : {}) });
-      replay($('viz'), 'hit');
+      swung();
     }
   }
 
@@ -402,31 +624,61 @@
   const vz = { x: 0, y: 0, p: 0 };
   (function drawViz() {
     requestAnimationFrame(drawViz);
-    if ($('viz').classList.contains('hidden')) return;
+    const viz = $('viz');
+    if (viz.classList.contains('hidden')) return;
     const src = has('tilt') ? lastTilt : (has('pointer') ? lastAim : null);
     const tx = src ? clamp(src.x, -1, 1) : 0, ty = src ? clamp(src.y, -1, 1) : 0;
     vz.x += (tx - vz.x) * 0.35; vz.y += (ty - vz.y) * 0.35;
-    const R = 58; // px from center to the well edge
+    const R = Math.max(20, viz.clientWidth / 2 - 18); // px from center to the well edge
     $('bubble').style.transform = `translate(${(vz.x * R).toFixed(1)}px, ${(vz.y * R).toFixed(1)}px)`;
-    if (has('swing')) { vz.p += (Math.min(1, st.peak) - vz.p) * 0.3; $('viz').querySelector('.ring').style.setProperty('--p', vz.p.toFixed(3)); }
+    if (has('swing')) { vz.p += (Math.min(1, st.peak) - vz.p) * 0.3; viz.querySelector('.ring').style.setProperty('--p', vz.p.toFixed(3)); }
   })();
 
-  // Connection pill in the header; tap it for the full details panel.
+  // Connection pill in the header (just a green dot when all is well); tap it for the full details panel.
   const LINK = { connected: ['ok', 'Live'], connecting: ['warn', 'Connecting'], reconnecting: ['warn', 'Reconnecting'], offline: ['bad', 'Offline'] };
   function updateLink() {
     let [cls, label] = LINK[st.conn] || ['bad', /full/.test(st.conn) ? 'Game full' : st.conn];
     if (st.perm !== 'granted' && cls === 'ok') { cls = 'warn'; label = 'No motion'; }
+    if (st.mode === 'http' && cls === 'ok') { cls = 'warn'; label = 'Slow link'; }
     const el = $('link');
     el.className = cls;
-    el.querySelector('span').textContent = label + (st.mode === 'http' && cls === 'ok' ? ' (slow link)' : '');
+    el.querySelector('span').textContent = label;
+    el.setAttribute('aria-label', 'Connection: ' + label);
+    // Problems show in the pad too, where the player is looking.
+    const full = /full/.test(st.conn), down = st.conn === 'offline' || st.conn === 'reconnecting';
+    const noMotion = st.perm !== 'granted' && motionInput();
+    const msg = full ? 'Game is full (4 players). Wait for someone to leave.'
+      : down ? 'Reconnecting… keep this tab open.'
+      : noMotion ? (has('swing') ? 'Motion is off. Tap the pad to swing.' : 'Motion is off. Buttons still work.') : '';
+    const b = $('banner');
+    b.textContent = msg; b.classList.toggle('hidden', !msg); b.classList.toggle('bad', full || st.conn === 'offline');
+    $('ctrl').classList.toggle('has-banner', !!msg);
+    $('ctrl').classList.toggle('link-bad', full || down);
+    if (full && cfg.v === -1) $('title').textContent = 'Game full';
+    // offer tap-to-swing only when motion is missing or silent
+    const silent = st.motionEvents === 0 && performance.now() - startedAt > 1500;
+    $('tapHint').classList.toggle('hidden', !has('swing') || !(st.perm !== 'granted' || silent));
+    return { full, down, noMotion };
   }
-  $('link').addEventListener('click', () => $('diag').classList.toggle('hidden'));
-  $('diagClose').addEventListener('click', () => $('diag').classList.add('hidden'));
+  function openDiag(on) {
+    $('diag').classList.toggle('hidden', !on); $('scrim').classList.toggle('hidden', !on);
+    if (on) $('diagClose').focus();
+  }
+  $('link').addEventListener('click', () => openDiag($('diag').classList.contains('hidden')));
+  $('diagClose').addEventListener('click', () => openDiag(false));
+  $('scrim').addEventListener('click', () => openDiag(false));
   $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('startBtn').click(); });
+  const startLabel = () => { const n = $('name').value.trim(); $('startBtn').textContent = n ? `Play as ${n}` : 'Start'; };
+  $('name').addEventListener('input', startLabel); startLabel();
 
   // Status panel, so a failure is visible on the phone.
   setInterval(() => {
-    updateLink();
+    const s = updateLink();
+    $('diagSummary').textContent = s.full ? 'The game already has 4 players.'
+      : s.down ? 'Can’t reach the laptop. Is this phone on the same Wi-Fi?'
+      : st.conn !== 'connected' ? 'Connecting to the laptop…'
+      : s.noMotion ? 'Connected, but motion access is off. Close this tab, reopen the link and tap Allow.'
+      : 'All good. You are connected.';
     const cls = s => (/connected/.test(s) && !/re/.test(s) ? 'ok' : 'bad');
     $('status').innerHTML =
       `sensors: <span class="${st.perm === 'granted' ? 'ok' : 'bad'}">${st.perm}</span>   link: <span class="${cls(st.conn)}">${st.conn}</span> (${st.mode})\n` +
@@ -459,6 +711,7 @@
     window.addEventListener('deviceorientation', onOrient);
     window.addEventListener('devicemotion', onMotion);
     keepAwake();
+    startedAt = performance.now();
     $('pname').textContent = myName;
     $('setup').classList.add('hidden');
     $('ctrl').classList.remove('hidden');
@@ -468,13 +721,16 @@
   $('recenter').addEventListener('click', () => {
     if (st.alpha != null) calib = { alpha: st.alpha, beta: st.beta, gamma: st.gamma || 0 };
     send({ t: 'recenter' });
-    feedback({ text: 'centered', tone: 'info' });
+    feedback({ text: has('pointer') ? 'Centered on screen' : 'Level set', tone: 'info' });
   });
   $('pad').addEventListener('touchstart', e => {
     if (!has('swing')) return;
     e.preventDefault();
+    const pad = $('pad'), r = pad.getBoundingClientRect(), tch = e.touches[0];
+    if (tch) { pad.style.setProperty('--rx', `${tch.clientX - r.left}px`); pad.style.setProperty('--ry', `${tch.clientY - r.top}px`); }
+    replay(pad, 'ripple');
     const now = performance.now();
-    if (now - lastSwing > opt('swing').cooldown) { lastSwing = now; st.swings++; st.peak = Math.max(st.peak, 1.2); send({ t: 'swing', power: 1.2 }); replay($('viz'), 'hit'); }
+    if (now - lastSwing > opt('swing').cooldown) { lastSwing = now; st.peak = Math.max(st.peak, 1.2); send({ t: 'swing', power: 1.2 }); swung(); }
   }, { passive: false });
 })();
 </script>

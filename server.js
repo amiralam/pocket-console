@@ -20,7 +20,8 @@ const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
 const PUBLIC = path.join(__dirname, 'public');
 const GAMES_DIR = path.join(PUBLIC, 'games');
 const CERT_DIR = path.join(__dirname, 'certs');
-const COLORS = ['#ff4d6d', '#4dabff', '#ffd23f', '#3ddc97'];
+// Player seat colors, in order. public/console/ui.js has the same list (PLAYER_COLORS) and a drawn character for each.
+const COLORS = ['#d2453c', '#4e79a7', '#e0a532', '#4e9a6a'];
 const MAX_PLAYERS = 4;
 const PLAYER_TIMEOUT_MS = 8000;
 const MAX_MSG_BYTES = 16 * 1024;
@@ -152,7 +153,7 @@ function listGames() {
 }
 
 // ---------- HTTP handling (shared by both servers) ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
 
 function readBody(req, cb) {
   let body = '';

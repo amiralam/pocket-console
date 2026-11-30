@@ -5,45 +5,215 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Motion Console</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #070920; overflow: hidden; font-family: -apple-system, system-ui, sans-serif; color: #f3f4ff; }
+  /* "Sketchbook": warm paper, ink lines, flat gouache color. The same tokens as phone.html and console/ui.js,
+     plus a type scale sized for 2-3 m viewing. Fonts are OFL, served from /fonts. */
+  @font-face { font-family: "Fraunces"; src: url(/fonts/fraunces.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+  @font-face { font-family: "Caveat"; src: url(/fonts/caveat.woff2) format("woff2"); font-weight: 500 700; font-display: swap; }
+  :root {
+    --paper: #efe6d3; --paper-2: #f7f1e3; --paper-3: #e5d9c0;
+    --ink: #2a2420; --dim: rgba(42,36,32,.68); --faint: rgba(42,36,32,.45); --hair: rgba(42,36,32,.16);
+    --warn: #e0662a; --ok: #3e8e5e; --gold: #e2a63b; --accent: #3f4e8c;
+    --line: 2px; --lift: 5px;
+    --ease-out: cubic-bezier(.22,1,.36,1);
+    --ease-bounce: cubic-bezier(.34,1.45,.64,1);
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --serif: "Fraunces", Georgia, "Times New Roman", serif;
+    --hand: "Caveat", "Marker Felt", "Bradley Hand", cursive;
+    /* paper tooth for DOM surfaces (the canvas draws its own) */
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .47 0 0 0 0 .39 0 0 0 0 .3 0 0 0 1.1 -.56'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    --t-display: clamp(64px, 9vh, 120px); --t-title: clamp(44px, 6vh, 72px); --t-heading: clamp(30px, 4vh, 48px);
+    --t-label: clamp(22px, 2.8vh, 34px); --t-body: clamp(19px, 2.3vh, 28px); --t-caption: clamp(15px, 1.8vh, 21px);
+    --gutter: clamp(32px, 4vw, 80px); --join-w: clamp(280px, 22vw, 380px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); overflow: hidden; font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
   canvas { display: block; width: 100vw; height: 100vh; cursor: none; }
   .hidden { display: none !important; }
-  #join { position: fixed; right: 40px; top: 50%; transform: translateY(-50%); background: rgba(20,24,66,.88); border: 2px solid #2a2f66; border-radius: 22px; padding: 22px; text-align: center; width: 280px; }
-  #join img { width: 220px; height: 220px; border-radius: 12px; background: #fff; }
-  #join .url { font: 13px ui-monospace, Menlo, monospace; color: #8b90c0; word-break: break-all; margin-top: 10px; }
-  #join .how { font-size: 13px; color: #8b90c0; margin-top: 10px; text-align: left; line-height: 1.5; }
-  #menu { position: fixed; inset: 0; padding: 60px 360px 60px 60px; overflow-y: auto; cursor: default; }
-  #menu h1 { font-size: 56px; margin: 0 0 6px; letter-spacing: 2px; }
-  #menu .sub { color: #8b90c0; margin-bottom: 36px; }
-  #games { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; }
-  .card { background: rgba(20,24,66,.8); border: 2px solid #2a2f66; border-radius: 20px; padding: 22px; cursor: pointer; transition: transform .12s, border-color .12s; }
-  .card:hover { transform: translateY(-3px); border-color: #4dabff; }
-  .card .k { color: #8b90c0; font: 13px ui-monospace, Menlo, monospace; }
-  .card h2 { margin: 6px 0; font-size: 24px; }
-  .card p { margin: 0; color: #b5b9e6; font-size: 15px; line-height: 1.4; }
-  #roster { margin-top: 36px; display: flex; gap: 12px; flex-wrap: wrap; }
-  .chip { padding: 8px 14px; border-radius: 999px; background: rgba(20,24,66,.8); border: 2px solid; font-weight: 600; }
-  #toast { position: fixed; left: 50%; top: 24px; transform: translateX(-50%); background: rgba(20,24,66,.95); border-radius: 12px; padding: 10px 18px; font-weight: 600; transition: opacity .3s; opacity: 0; pointer-events: none; }
-  #unlock { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; background: rgba(7,9,32,.92); font-size: 28px; font-weight: 700; cursor: pointer; }
-  #unlock small { font-size: 15px; color: #8b90c0; margin-top: 10px; font-weight: 400; }
+  /* a paper card stuck on the page: flat fill, ink outline, hard ink shadow */
+  .sheet { background: var(--paper-2) var(--grain); border: var(--line) solid var(--ink); box-shadow: 0 var(--lift) 0 var(--ink); }
+  kbd { display: inline-grid; place-items: center; min-width: 2.1em; height: 2.1em; padding: 0 .55em; border-radius: 8px;
+    font: 800 calc(var(--t-caption) * .88)/1 var(--sans); color: var(--ink); background: var(--paper-2);
+    border: 1.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+
+  /* ---------- menu ---------- */
+  #menu { position: fixed; inset: 0; display: flex; flex-direction: column; gap: clamp(20px, 4vh, 48px); overflow-y: auto; cursor: default;
+    padding: var(--gutter) calc(var(--join-w) + var(--gutter) * 2) calc(var(--gutter) * .8) var(--gutter); }
+  .brand { display: flex; align-items: center; gap: clamp(14px, 2vh, 22px); }
+  .logo { flex: none; display: grid; place-items: center; width: clamp(56px, 8vh, 84px); aspect-ratio: 1; border-radius: 50%; }
+  .logo svg { width: 70%; height: 70%; overflow: visible; }
+  .logo .arc { stroke: var(--accent); transition: stroke .6s var(--ease-out); animation: wave 2.4s var(--ease-out) infinite; }
+  .logo .arc.b { animation-delay: .3s; }
+  @keyframes wave { 0%,100% { opacity: .25; } 40% { opacity: 1; } }
+  .brand h1 { margin: 0; font: 800 var(--t-title)/1 var(--serif); letter-spacing: -.02em; }
+  .brand .sub { margin-top: .1em; color: var(--dim); font: 600 calc(var(--t-body) * 1.3)/1.1 var(--hand); }
+
+  #games { flex: 1; display: grid; gap: clamp(20px, 2.4vw, 36px); align-content: center;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+  .card { --accent: var(--ink); position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 18px; cursor: pointer; outline: none;
+    background: var(--paper-2) var(--grain); border: var(--line) solid var(--ink); box-shadow: 0 var(--lift) 0 var(--ink);
+    transition: transform .32s var(--ease-out), box-shadow .32s var(--ease-out);
+    animation: rise .42s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 60ms); }
+  @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+  .card .art { position: relative; display: grid; place-items: center; height: clamp(130px, 24vh, 300px); overflow: hidden; border-radius: 16px 16px 0 0;
+    border-bottom: var(--line) solid var(--ink); background: var(--paper-3) var(--grain); }
+  /* key art fills the art band; the icon is the fallback when a game has no cover.webp */
+  .card .art .cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%;
+    transition: transform .9s var(--ease-out); }
+  .card .art:has(.cover) .icon { display: none; }
+  .card.selected .art .cover, .card:hover .art .cover { transform: scale(1.05); }
+  .card .art .icon { width: clamp(72px, 12vh, 140px); height: auto; position: relative; z-index: 1; transition: transform .45s var(--ease-bounce); }
+  .card .art kbd { position: absolute; top: 14px; left: 14px; z-index: 2; }
+  .card .body { display: flex; flex-direction: column; gap: .3em; flex: 1; padding: clamp(14px, 2.2vh, 26px) clamp(16px, 2.4vh, 28px) clamp(16px, 2.4vh, 28px); }
+  .card h2 { margin: 0; font: 800 var(--t-heading)/1.05 var(--serif); letter-spacing: -.015em; }
+  .card p { margin: 0; color: var(--dim); font: 600 calc(var(--t-body) * 1.3)/1.05 var(--hand); }
+  .card .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: .7em; min-width: 0; }
+  .tag { padding: .42em .7em; border-radius: 999px; font: 700 var(--t-caption)/1 var(--sans);
+    color: var(--ink); background: var(--paper-2); border: 1.5px solid var(--ink); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tag.players { flex: none; color: var(--paper-2); background: var(--accent); }
+  /* the chosen card lifts and tilts, its shadow takes the game's color, and a strip of tape holds it down */
+  .card:hover, .card.selected, .card:focus-visible { transform: translateY(-8px) rotate(-.7deg); box-shadow: 6px calc(var(--lift) * 2.2 + 4px) 0 var(--accent); }
+  .card::before { content: ''; position: absolute; z-index: 3; top: -16px; left: 50%; width: 36%; height: 30px; pointer-events: none;
+    transform: translateX(-50%) rotate(-3deg) scaleY(.6); opacity: 0; transition: opacity .25s, transform .35s var(--ease-bounce);
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px), color-mix(in srgb, var(--accent) 72%, var(--paper-2));
+    clip-path: polygon(2% 8%, 98% 0, 100% 50%, 98% 100%, 3% 92%, 0 50%); box-shadow: 0 1px 0 rgba(42,36,32,.2); }
+  .card.selected::before { opacity: .95; transform: translateX(-50%) rotate(-3deg); }
+  .card.selected .art .icon { transform: scale(1.08) rotate(-4deg); }
+  .card:active { transform: translateY(-2px) scale(.99); box-shadow: 0 2px 0 var(--ink); transition-duration: 80ms; }
+
+  .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; color: var(--dim); font: 600 var(--t-caption)/1 var(--sans); }
+  .keys span { display: inline-flex; align-items: center; gap: 8px; }
+
+  /* ---------- join panel: an index card pinned to the page ---------- */
+  #join { position: fixed; right: var(--gutter); top: 50%; transform: translateY(-50%) rotate(.8deg); width: var(--join-w); z-index: 2; cursor: default;
+    display: flex; flex-direction: column; gap: clamp(10px, 1.8vh, 18px); padding: clamp(18px, 2.8vh, 30px); border-radius: 18px;
+    max-height: calc(100vh - 2 * var(--gutter) * .6); overflow: visible;
+    animation: slide .45s var(--ease-out) both; }
+  #join::before { content: ''; position: absolute; top: -14px; left: 50%; width: 32%; height: 28px; transform: translateX(-50%) rotate(2deg);
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,.2) 0 6px, transparent 6px 12px), rgba(214,196,160,.85);
+    clip-path: polygon(2% 8%, 98% 0, 100% 50%, 98% 100%, 3% 92%, 0 50%); }
+  @keyframes slide { from { opacity: 0; transform: translate(24px, -50%) rotate(.8deg); } }
+  #join h2 { margin: 0; text-align: center; font: 800 var(--t-label)/1.1 var(--serif); letter-spacing: -.01em; }
+  #join .qr { position: relative; width: min(100%, 30vh); aspect-ratio: 1; margin: 0 auto; padding: 10px; border-radius: 12px; background: #fff; flex: none;
+    border: var(--line) solid var(--ink); }
+  #join .qr img { display: block; width: 100%; height: 100%; }
+  #join .url { text-align: center; font: 600 clamp(12px, 1.4vh, 15px) ui-monospace, Menlo, monospace; color: var(--faint); word-break: break-all; }
+  #join ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .55em; counter-reset: s;
+    font: 500 clamp(14px, 1.75vh, 19px)/1.3 var(--sans); color: var(--dim); }
+  #join ol li { display: flex; gap: .6em; align-items: flex-start; counter-increment: s; }
+  #join ol li::before { content: counter(s); flex: none; display: grid; place-items: center; width: 1.55em; height: 1.55em; margin-top: -.1em; border-radius: 50%;
+    background: var(--ink); color: var(--paper-2); font: 800 .9em/1 var(--serif); }
+  #join ol b { color: var(--ink); font-weight: 700; }
+  #roster { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: clamp(8px, 1.4vh, 14px); border-top: 1.5px dashed var(--hair); }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+  /* a player's avatar: their drawn character in a disc of their color, over their initial (the fallback) */
+  .av { --pc: var(--paper-3); position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 50%; aspect-ratio: 1;
+    font: 800 1em/1 var(--serif); color: var(--paper-2); background: var(--pc); border: var(--line) solid var(--ink); }
+  .av img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .slot .av { width: clamp(44px, 6.2vh, 64px); font-size: clamp(18px, 2.6vh, 27px); box-shadow: 0 3px 0 var(--ink); }
+  .slot.in .av { animation: pop .5s var(--ease-bounce) both; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  .slot.open .av { background: transparent; border: 2px dashed var(--faint); color: var(--faint); box-shadow: none; font-weight: 500; }
+  .slot .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 clamp(12px, 1.5vh, 16px)/1.2 var(--sans); color: var(--ink); }
+  .slot.open .nm { color: var(--faint); font-weight: 500; }
+  #join .count { text-align: center; font: 700 var(--t-caption)/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+  #join.compact { gap: 12px; }
+  #join.compact ol, #join.compact .url { display: none; }
+  #join.compact .qr { width: min(100%, 22vh); }
+
+  /* ---------- toast ---------- */
+  #toast { position: fixed; top: calc(var(--gutter) * .6); right: var(--gutter); z-index: 20; display: flex; align-items: center; gap: 14px;
+    padding: 8px 24px 8px 8px; border-radius: 999px; font: 600 var(--t-label)/1 var(--sans); pointer-events: none;
+    opacity: 0; transform: translateX(24px); transition: opacity .32s var(--ease-out), transform .32s var(--ease-out); }
+  body.join-open #toast { right: calc(var(--join-w) + var(--gutter) * 1.4); }
+  #toast.show { opacity: 1; transform: none; }
+  #toast .av { width: 1.8em; font-size: 1em; }
+  #toast b { font: 800 1.05em/1 var(--serif); }
+
+  /* ---------- power-on ---------- */
+  #unlock { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: clamp(14px, 2.6vh, 28px); cursor: pointer;
+    padding-top: clamp(28px, 7vh, 96px); background: #f6ddbc var(--grain); isolation: isolate; overflow: hidden; /* the brand drawing's own paper tone, so its edges disappear */
+    transition: opacity .42s var(--ease-out), transform .42s var(--ease-out), filter .42s var(--ease-out); }
+  /* brand art: the cast plays on a sofa along the bottom; the empty page above holds the title. A slow drift keeps it alive */
+  #unlock::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 80vh; z-index: -1; pointer-events: none;
+    background: url('/console/brand.webp') 50% 100% / auto 100% no-repeat; transform-origin: 50% 100%;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24%), linear-gradient(to right, transparent, #000 7%, #000 93%, transparent);
+    -webkit-mask-composite: source-in; mask-composite: intersect;
+    animation: drift 24s ease-in-out infinite alternate; }
+  @keyframes drift { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.04) translate(-.6%, 0); } }
+  #unlock.out { opacity: 0; transform: scale(1.03); filter: blur(6px); pointer-events: none; }
+  #unlock .logo { width: clamp(84px, 12vh, 124px); }
+  #unlock .wm { font: 800 calc(var(--t-display) * 1.05)/1 var(--serif); letter-spacing: -.03em; text-align: center; }
+  #unlock .power { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 72px; padding: 0 52px; margin-top: .4em; border-radius: 999px; cursor: pointer;
+    font: 800 var(--t-label)/1 var(--serif); color: var(--paper-2); background: var(--ink); border: var(--line) solid var(--ink);
+    box-shadow: 0 6px 0 var(--accent); transition: transform .3s var(--ease-bounce), box-shadow .3s var(--ease-out); }
+  #unlock .power::before { content: ''; position: absolute; inset: -9px; border-radius: inherit; border: 2px solid var(--ink); animation: halo 2.4s var(--ease-out) infinite; }
+  @keyframes halo { 0% { opacity: .7; transform: scale(.96); } 70%,100% { opacity: 0; transform: scale(1.16); } }
+  #unlock:hover .power { transform: translateY(-2px) scale(1.03); box-shadow: 0 9px 0 var(--accent); }
+  #unlock small { color: var(--dim); font: 600 calc(var(--t-caption) * 1.5)/1.2 var(--hand); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+
 <div id="menu" class="hidden">
-  <h1>MOTION CONSOLE</h1>
-  <div class="sub">Pick a game. Press Esc in any game to come back here.</div>
-  <div id="games"></div>
-  <div id="roster"></div>
+  <header class="brand">
+    <div class="logo sheet" aria-hidden="true">
+      <svg viewBox="0 0 52 52" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="18.5" y="10" width="15" height="31" rx="4" stroke="#2a2420" transform="rotate(-8 26 26)"/>
+        <path d="M23.5 13.6h4.6" stroke="#2a2420" stroke-width="2.4" transform="rotate(-8 26 26)"/>
+        <path class="arc" d="M10 18a14 14 0 0 0 0 16"/><path class="arc" d="M42 18a14 14 0 0 1 0 16"/>
+        <path class="arc b" d="M4 13a22 22 0 0 0 0 26"/><path class="arc b" d="M48 13a22 22 0 0 1 0 26"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Motion Console</h1>
+      <div class="sub">Party games played with your phone.</div>
+    </div>
+  </header>
+  <div id="games" role="listbox" aria-label="Games"></div>
+  <footer class="keys">
+    <span><kbd>←</kbd><kbd>→</kbd> Choose</span>
+    <span><kbd>Enter</kbd> Play</span>
+    <span><kbd>1</kbd>–<kbd id="lastKey">3</kbd> Quick pick</span>
+    <span><kbd>Esc</kbd> Back to menu</span>
+    <span><kbd>F</kbd> Fullscreen</span>
+    <span><kbd>M</kbd> Music</span>
+  </footer>
 </div>
-<div id="join" class="hidden">
-  <div style="font-weight:700;margin-bottom:10px">Scan with iPhone camera</div>
-  <img src="/qr.svg" alt="QR code for the controller page">
+
+<aside id="join" class="sheet hidden" aria-label="Join with your phone">
+  <h2>Join on your phone</h2>
+  <div class="qr"><img src="/qr.svg" alt="QR code for the controller page"></div>
+  <ol>
+    <li><span>Scan with the iPhone <b>Camera</b></span></li>
+    <li><span>Safari warns: tap <b>Show Details</b>, then <b>visit this website</b></span></li>
+    <li><span>Type your name and tap <b>Start</b></span></li>
+  </ol>
   <div class="url" id="url"></div>
-  <div class="how">Phone and laptop on the same network. Safari warns about the certificate: tap <b>Show Details</b>, then <b>visit this website</b>. Up to 4 phones.</div>
+  <div id="roster"></div>
+  <div class="count" id="count"></div>
+</aside>
+
+<div id="toast" class="sheet" role="status" aria-live="polite"></div>
+
+<div id="unlock" role="button" tabindex="0" aria-label="Turn on the console">
+  <div class="logo sheet" aria-hidden="true">
+    <svg viewBox="0 0 52 52" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:70%;height:70%;overflow:visible">
+      <rect x="18.5" y="10" width="15" height="31" rx="4" stroke="#2a2420" transform="rotate(-8 26 26)"/>
+      <path d="M23.5 13.6h4.6" stroke="#2a2420" stroke-width="2.4" transform="rotate(-8 26 26)"/>
+      <path class="arc" d="M10 18a14 14 0 0 0 0 16"/><path class="arc" d="M42 18a14 14 0 0 1 0 16"/>
+      <path class="arc b" d="M4 13a22 22 0 0 0 0 26"/><path class="arc b" d="M48 13a22 22 0 0 1 0 26"/>
+    </svg>
+  </div>
+  <div class="wm">Motion Console</div>
+  <span class="power">Turn on</span>
+  <small>Turns on sound and fullscreen · or press any key</small>
 </div>
-<div id="toast"></div>
-<div id="unlock">Click to turn on the console<small>(enables sound and fullscreen)</small></div>
+
 <script type="module" src="/console/platform.js"></script>
 </body>
 </html>

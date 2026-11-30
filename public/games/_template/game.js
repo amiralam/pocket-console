@@ -22,7 +22,18 @@ export default {
     // api.feedback(id, text, 'good'|'bad'|'info'), api.score(id, n)   messages on the player's phone
     // api.card(id, {title, text, sub})       private text on one phone (secret roles, prompts); null clears
     // api.setConfig({...})                    change the phone layout mid-game
-    // api.audio.tone(...), api.audio.noise(...), api.showJoin(bool), api.toast(text), api.exit()
+    // api.showJoin(bool), api.toast(text), api.exit()
+    // api.sound('sound/hit.mp3')              a sound from this folder: snd.play({vol, rate, pan}) returns false until it has
+    //                                         loaded, so keep a synth fallback: snd.play() || api.audio.tone(440, 0.1)
+    // api.music('sound/music.mp3')            this game's looping soundtrack (stops when the game unloads);
+    //                                         api.musicLevel(0.4) lowers it while people talk or a jingle plays, 1 restores
+    // api.audio.tone(freq, dur, type, vol), api.audio.noise(dur, vol)   the built-in synth
+    // api.accent                              this game's color from meta.json
+    // api.ui                                  shared HUD kit (console/ui.js): ui.text(s, x, y, role), ui.panel(...),
+    //                                         ui.playerStrip(players, {score}), ui.timer(left, total), ui.results(rows, el),
+    //                                         ui.hints([['Space', 'Start']]), ui.lobby({title, tagline, status}), ui.COLORS
+    // api.image('bg.webp')                    an image from this folder; draw with ui.cover(img, 0, 0, W, H) or ui.sprite(img, x, y, size).
+    //                                         Both return false until it has loaded, so keep a drawn fallback.
     api.showJoin(true);
 
     return {
@@ -35,8 +46,11 @@ export default {
       onLeave(p) {},
       update(dt, t) {},
       draw(ctx, t) {
-        ctx.fillStyle = '#101030'; ctx.fillRect(0, 0, api.W, api.H);
+        const { ui } = api;
+        ui.paper(0, 0, api.W, api.H);
+        ui.lobby({ title: 'My Game', accent: api.accent, tagline: 'One line telling players what to do.' });
         for (const p of api.players.values()) api.drawCursor(p);
+        ui.playerStrip(api.players.values());
       },
       destroy() { api.showJoin(false); }, // stop timers, remove listeners you added
     };

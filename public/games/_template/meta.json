@@ -1,6 +1,9 @@
 {
   "name": "Template",
   "description": "Starting point for a new game.",
+  "tagline": "One short line for the menu card.",
+  "controls": ["Point", "Swing"],
+  "accent": "#3f4e8c",
   "players": "1-4",
   "order": 99
 }

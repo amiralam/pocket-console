@@ -1,3 +1,6 @@
 node_modules/
 certs/
 .DS_Store
+
+# local MCP config (holds API keys)
+.mcp.json

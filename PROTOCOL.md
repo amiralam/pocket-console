@@ -58,21 +58,33 @@ Messages the phone understands: `config`, `feedback {text, tone: good|bad|info}`
   title: 'Orb Smash',
   hint: 'How to hold the phone',
   inputs: ['pointer', 'swing'],  // any of pointer | swing | tilt | motion
-  buttons: [{ id: 'a', label: 'A', color: '#ffd23f' }],
+  buttons: [{ id: 'a', label: 'A', color: '#e0a532' }],
+  choice: true,                  // optional: the buttons are a one-of-N pick (an answer, a vote);
+                                 // the phone keeps the last pick highlighted until the next config
   pointer: { rangeX: 28, rangeY: 20 },         // optional tuning, degrees to screen edge
   swing: { acc: 14, rot: 480, cooldown: 380 }, // optional; lower = more sensitive
   tilt: { range: 30 },                         // optional, degrees for full tilt
 }
 ```
 
+Button ids of the form `p:<playerId>` pick a player. The phone marks the one that is itself as "YOU" and disables it.
+
+The phone picks its layout from the config. Pointer, swing or tilt make the pad a big aim or tilt field. A `card` makes the private card the hero. Buttons alone fill the bottom of the screen. Button rows size themselves by count: 1 is a wide bar, 2 are side by side, 3 sit in a row (or stack when `choice` is set, so no name gets a bigger target), and 4 make a 2×2 grid.
+
+In the main menu the platform sends three buttons, `prev`, `play` and `next`, so players can pick a game from their phones.
+
 ## Adding a game
 
 1. Copy `public/games/_template/` to `public/games/<id>/`.
-2. Edit `meta.json` (menu name, description) and `game.js` (config + `create(api)`).
+2. Edit `meta.json` and `game.js` (config + `create(api)`). `meta.json` holds the menu card: `name`, `description`, `tagline` (one short line), `controls` (e.g. `["Tilt", "Tap"]`), `accent` (the game's color) and `players`. Optional art in the folder: `cover.webp` (3:2 key art for the menu card; `icon.svg` is the fallback) and `bg.webp` (16:9, for the game to draw behind itself).
 3. Reload the laptop page. The game appears in the menu. Phones stay connected.
 
-The `api` object is documented at the top of `_template/game.js` and defined in `public/console/platform.js`.
+The `api` object is documented at the top of `_template/game.js` and defined in `public/console/platform.js`. `api.ui` (`public/console/ui.js`) is the shared look, "Sketchbook": warm paper, ink outlines and flat gouache color, Fraunces for display type, the system sans for UI text and Caveat (role `hand`) for small asides; the fonts are served from `public/fonts`. It has a type scale that grows with the screen, paper cards with an ink outline and a hard shadow (`ui.panel`), paper surfaces (`ui.paper`, `ui.grain`), the player strip, the timer, the results screen and keycap hints. Use it so every game reads the same from the couch. Text drawn straight onto a painted scene should pass `shadow: true`, which gives it a paper outline.
+
+Images: `api.image('bg.webp')` loads a file from the game's folder (or a root path such as `/console/sparkle.webp`) once and caches it. Draw it with `ui.cover(img, x, y, w, h, {fx, fy, tx, ty})` (crop like `object-fit: cover`, pinning image point `fx, fy` to screen point `tx, ty`), `ui.sprite(img, x, y, size, {rot, alpha, blend})`, or recolor a light, neutral sprite once with `ui.tint(img, color)` (multiply by default, so its ink lines stay dark). They all return false (or null) until the image has loaded, so keep a drawn fallback: a missing file must never break a game. Ship sprites as WebP, 256 to 512 px, and backgrounds at 1920 px wide. Player colors only ever mean "this player". The server hands them out in seat order (`#d2453c`, `#4e79a7`, `#e0a532`, `#4e9a6a`; the laptop's Keyboard player is `#8e5a8c`), and each one has a character from the cast drawn wearing it (`public/console/cast/av<n>.webp` round avatars, `p<n>.webp` busts), which `ui.avatar` draws for that player. For text in a player's color on paper, use `ui.deep(p.color)`; the plain colors are too light to read as text. For meaning (yes or no, urgency, caught), use shapes, `api.accent` or `ui.COLORS.warn`. Gold art (stars, the leader's crown, the trophy) means a reward; it always has its own shape, so it never reads as the mustard player.
+
+Sound: `api.sound('sound/hit.mp3')` loads a sound from the game's folder (or a root path such as `/console/sound/go.mp3`, the shared start whistle; `count.mp3` is the countdown knock) and returns a handle. `snd.play({ vol, rate, pan, delay })` returns false until the file has loaded, so pair it with the synth: `snd.play() || api.audio.tone(440, 0.1)`. A missing file must never leave a game silent. `api.music('sound/music.mp3')` loops the game's soundtrack, crossfading from the menu music, and the platform stops it, along with any sounds still playing, when the game unloads. Lower it with `api.musicLevel(0.4)` while people talk or a jingle plays, and restore it with `api.musicLevel(1)`. Ship sounds as MP3 in `sound/`. Effects should be mono, start on the attack with no silence before it, and peak around -1 dBFS; set loudness per call with `vol`. A soundtrack should be instrumental and made to loop: the file's last sample flows straight into its first. `tools/audio/loop.py` finds a loop point on the beat and bakes in the crossfade, and `tools/audio/sfx.py` trims and levels an effect (both need ffmpeg and numpy). Keep the music small acoustic and mid-century to match the paper look (upright bass, brushes, vibraphone, marimba, clarinet, accordion), and keep effects to real foley (paper, pencil, wood, rubber stamp, glass). The laptop's `M` key turns music on or off and remembers the choice.
 
 ## Laptop fallback input
 
-A local "Keyboard" player sends the same messages: the mouse sends `aim`, a click sends `swing`, the arrow keys send `tilt`, and Space/Z, X and C send `button` for the 1st, 2nd and 3rd configured button. Esc returns to the menu.
+A local "Keyboard" player sends the same messages: the mouse sends `aim`, a click sends `swing`, the arrow keys send `tilt`, and Space/Z, X and C send `button` for the 1st, 2nd and 3rd configured button. Esc returns to the menu. In the menu, the arrow keys choose a game, and Enter or Space plays it.

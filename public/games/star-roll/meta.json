@@ -1,6 +1,9 @@
 {
   "name": "Star Roll",
   "description": "Tilt your phone to roll a marble around the arena and grab stars. Tap DASH for a burst.",
+  "tagline": "Tilt to roll. Grab the most stars.",
+  "controls": ["Tilt", "Tap"],
+  "accent": "#2b7a78",
   "players": "1-4",
   "order": 2
 }

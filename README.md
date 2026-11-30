@@ -16,13 +16,13 @@ npm start
 4. Type a name, tap **Start controller**, and tap **Allow** on the motion prompt.
 5. If macOS asks whether `node` may accept incoming connections, click **Allow**.
 
-Pick a game on the laptop (click it or press its number). Esc returns to the menu. Phones stay connected and switch layout by themselves.
+Pick a game on the laptop (click it, press its number, or use the arrow keys and Enter), or from any phone with ◀ PLAY ▶. Esc returns to the menu. Phones stay connected and switch layout by themselves.
 
 No phone? The mouse aims, a click swings, the arrow keys tilt, Space/Z/X press buttons, and F goes fullscreen.
 
 ## Make a new game
 
-Copy `public/games/_template/` to `public/games/<your-game>/`, then edit `meta.json` and `game.js`. Reload the laptop page.
+Copy `public/games/_template/` to `public/games/<your-game>/`, then edit `meta.json` and `game.js`. Add a `cover.webp` (or an `icon.svg`) for the menu card and a `bg.webp` backdrop if you like. Reload the laptop page.
 `PROTOCOL.md` lists every message and controller option. You never need to edit `server.js` or `phone.html` for a new game, unless you add a new kind of phone sensor input.
 
 ## Test
@@ -35,7 +35,7 @@ This starts its own server on ports 3100 and 8543 and a hidden Chrome, so a cons
 
 ## Troubleshooting
 
-The phone controller shows a status panel at the bottom:
+On the phone controller, tap the connection dot in the top bar to open the status panel:
 
 - `sensors: denied`: close the Safari tab, reopen the link, and tap Allow.
 - `link: ... (http)`: the secure WebSocket failed, so the phone uses a slower HTTP link. It still works.

@@ -1,6 +1,9 @@
 {
   "name": "Blend In",
   "description": "Everyone gets a secret prompt except the Faker. Answer on your phone, argue, and vote out who is bluffing. 3-4 players.",
+  "tagline": "One of you is faking it. Find them.",
+  "controls": ["Secret card", "Vote"],
+  "accent": "#9a3550",
   "players": "3-4",
   "order": 3
 }
