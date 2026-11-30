@@ -184,6 +184,8 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
   const fakers = Object.keys(cards).filter(n => cards[n] !== promptText);
   check('exactly one phone (the Faker) does not see the prompt', fakers.length === 1 && fakers[0] === fakerName, `faker ${fakerName}, cards ${JSON.stringify(cards)}`);
   check('the prompt never goes out in the shared config', !A.got.some(m => m.t === 'config' && JSON.stringify(m).includes(promptText)));
+  const decks = await ev('JSON.parse(localStorage.getItem("blend-in.decks"))'), roundType = await ev("__console.instance.type");
+  check('the dealt prompt and type are saved in localStorage', decks?.types?.last === roundType && decks?.[roundType]?.last === promptText && !decks[roundType].left.includes(promptText), `${roundType}: ${decks?.[roundType]?.left?.length} left`);
   await ev('__console.instance.advance()'); await sleep(300);
   check('answer phase sends the round layout to phones', A.configs().at(-1) === 'blend-in' && (await ev('__console.instance.phase')) === 'answer');
   await ev('__console.instance.advance()'); await sleep(200);

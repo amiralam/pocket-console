@@ -4,6 +4,9 @@
 // then everyone votes. The Faker survives a round by not being the top vote, and escapes by surviving 3.
 // Platform features used: private per-phone cards (api.card), per-phase phone layouts (api.setConfig), tilt, swing, buttons.
 
+import { PROMPTS } from './prompts.js';
+import { deal, shuffle } from './deck.js';
+
 const T = { brief: 7, discuss: 60, vote: 25, verdict: 7, caseover: 8 };
 const ROUNDS_PER_CASE = 3;
 const PTS = { survive: 300, escape: 1000, catch: 200 };
@@ -13,66 +16,32 @@ const TYPES = {
   yesno: {
     name: 'Yes or No', answerTime: 8, how: 'Tap YES or NO on your phone.',
     config: { inputs: [], buttons: [{ id: 'yes', label: 'YES', color: '#3e8e5e' }, { id: 'no', label: 'NO', color: '#c43d33' }] },
-    prompts: [
-      'Have you ever pretended to be asleep to avoid a conversation?',
-      'Have you ever re-gifted a present?',
-      'Have you ever eaten food that fell on the floor?',
-      'Have you ever laughed at a joke you did not understand?',
-      'Have you ever waved back at someone who was waving at someone else?',
-      'Have you ever sent a text to the wrong person?',
-      'Have you ever faked being sick to skip something?',
-      'Have you ever sung in the shower this week?',
-      'Have you ever stalked an ex online?',
-      'Have you ever forgotten the name of someone you just met?',
-    ],
   },
   dial: {
     name: 'Dial It', answerTime: 10, how: 'Hold the phone flat. Tilt left or right to pick 0-10.',
     config: { inputs: ['tilt'], buttons: [], tilt: { range: 35 } },
-    prompts: [
-      'From 0 to 10: how much do you like pineapple on pizza?',
-      'From 0 to 10: how good are you at keeping secrets?',
-      'From 0 to 10: how scared are you of spiders?',
-      'From 0 to 10: how messy is your room right now?',
-      'How many cups of coffee or tea did you drink yesterday? (0-10)',
-      'How many hours did you sleep last night? (0-10)',
-      'From 0 to 10: how good a dancer are you?',
-      'How many unread messages do you have right now? (0 = none, 10 = way too many)',
-      'From 0 to 10: how much do you enjoy karaoke?',
-      'From 0 to 10: how likely are you to cry at a movie?',
-    ],
   },
   point: {
     name: 'Pick Someone', answerTime: 9, how: 'Tap the name of a player.',
     config: { inputs: [] }, // buttons are the player names, built when the round starts
-    prompts: [
-      'Pick the player most likely to become famous.',
-      'Pick the player most likely to survive a zombie apocalypse.',
-      'Pick the player you would trust with your phone unlocked.',
-      'Pick the player most likely to be late tonight.',
-      'Pick the player who would win a cooking contest.',
-      'Pick the player most likely to adopt ten cats.',
-      'Pick the player who gives the best advice.',
-      'Pick the player most likely to get lost in their own city.',
-    ],
   },
   shake: {
     name: 'Shake Meter', answerTime: 6, how: 'Shake the phone. Harder means more.',
     config: { inputs: ['swing'], buttons: [], swing: { acc: 10, rot: 360, cooldown: 160 } },
-    prompts: [
-      'Shake as hard as you agree: mornings are the best part of the day.',
-      'Shake as hard as you agree: cats are better than dogs.',
-      'Shake as hard as you hate doing laundry.',
-      'Shake as hard as you love spicy food.',
-      'Shake as hard as you agree: summer beats winter.',
-      'Shake as hard as you want a nap right now.',
-      'Shake as hard as you agree: board games ruin friendships.',
-      'Shake as hard as you love your phone.',
-    ],
   },
 };
 
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// Round types and prompts are dealt like decks of cards, saved in localStorage so a reload or a
+// server restart does not bring the same prompts back. The type deck never deals one type twice in a row.
+const DECKS = 'blend-in.decks';
+let decks = {}; // in-memory copy, used as is when localStorage is unavailable
+function draw(key, ids) {
+  try { const saved = JSON.parse(localStorage.getItem(DECKS)); if (saved && typeof saved === 'object' && !Array.isArray(saved)) decks = saved; } catch {}
+  const r = deal(decks[key], ids);
+  decks[key] = r.deck;
+  try { localStorage.setItem(DECKS, JSON.stringify(decks)); } catch {}
+  return r.id;
+}
 
 export default {
   config: {
@@ -90,7 +59,6 @@ export default {
     let fakerQueue = [];      // who fakes in each case; everyone once
     let caseNo = 0, round = 0, faker = null, type = null, prompt = '', caseResult = '', roundResult = null;
     const answers = new Map(), ready = new Set(), votes = new Map();
-    const used = new Set();
     let lastSync = 0, lastTick = 0;
 
     const isPhone = p => p && !String(p.id).startsWith('local');
@@ -161,10 +129,8 @@ export default {
 
     function startRound() {
       round++;
-      type = shuffle(Object.keys(TYPES))[0];
-      const fresh = TYPES[type].prompts.filter(q => !used.has(q));
-      prompt = shuffle(fresh.length ? fresh : [...TYPES[type].prompts])[0];
-      used.add(prompt);
+      type = draw('types', Object.keys(TYPES));
+      prompt = draw(type, PROMPTS[type]);
       answers.clear(); ready.clear(); votes.clear(); roundResult = null;
       for (const p of inGame()) p.game.shakeSum = 0;
       go('brief', T.brief);
