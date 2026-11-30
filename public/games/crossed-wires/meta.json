@@ -1,0 +1,9 @@
+{
+  "name": "Crossed Wires",
+  "description": "Everyone gets the same question except one player, who gets a slightly different one, and nobody knows who, not even them. Answer on your phone, compare, argue, and vote out whose wires are crossed. 3-4 players.",
+  "tagline": "Same question. Almost.",
+  "controls": ["Type", "Vote"],
+  "accent": "#6a7330",
+  "players": "3-4",
+  "order": 6
+}

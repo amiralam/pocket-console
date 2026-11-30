@@ -326,6 +326,65 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
     && ['Alice', 'Cara', 'Real'].every(n => after[n] - before[n] === 600), JSON.stringify({ before, after }));
   await ev('__console.menu()'); await sleep(300);
 
+  // ---- Crossed Wires: one phone gets a different question, nobody is told, everyone votes ----
+  await ev('__console.load("crossed-wires")'); await sleep(400);
+  A.send({ t: 'button', button: 'start', down: true }); await sleep(300);
+  await ev('__console.instance.advance()'); await sleep(300);
+  const X = () => ev('__console.instance.phase');
+  const xr = () => ev('(c=>({odd:c.odd,q:c.pair.q,oddQ:c.pair.odd,res:c.res,paid:Object.fromEntries(c.paid)}))(__console.instance.cur)');
+  const xscore = () => ev('Object.fromEntries([...__console.players.values()].filter(p=>p.id!=="local").map(p=>[p.name,__console.instance.scoreOf(p.id)]))');
+  const tapLabel = label => pv(`(b=>{b.dispatchEvent(new MouseEvent('mousedown'));b.dispatchEvent(new MouseEvent('mouseup'));return 1})([...document.querySelectorAll('#buttons button')].find(b=>b.textContent===${JSON.stringify(label)}))`);
+  const xconn = { [ids.Alice]: A, [ids.Cara]: C };
+  let x = await xr();
+  check('Crossed Wires: everyone answers a question, and the real phone shows its own one with the text field',
+    (await X()) === 'write' && await waitFor(async () => (await realCard()) === (x.odd === ids.Real ? x.oddQ : x.q), 3000)
+    && await pv('!document.getElementById("entry").classList.contains("hidden")'), JSON.stringify(x));
+  A.send({ t: 'text', text: 'sandwiches' }); C.send({ t: 'text', text: 'a blanket' }); await submit('lemonade');
+  check('when every answer is in, the answers go up one by one, then the talk starts', await waitFor(async () => (await X()) === 'reveal', 3000)
+    && await waitFor(async () => (await X()) === 'discuss', 8000));
+  A.send({ t: 'button', button: 'ready', down: true }); C.send({ t: 'button', button: 'ready', down: true }); await tapLabel('READY TO VOTE');
+  check('everyone tapping READY starts the vote, with every name and IT WAS ME! on the phone', await waitFor(async () => (await X()) === 'vote', 3000)
+    && await waitFor(async () => (await pv('[...document.querySelectorAll("#buttons button")].map(b=>b.textContent).sort().join("|")')) === 'Alice|Cara|IT WAS ME!|Real', 3000),
+    await pv('[...document.querySelectorAll("#buttons button")].map(b=>b.textContent).join("|")'));
+  // the odd one claims it, everyone else accuses them
+  const xvote = async (id, target) => { if (xconn[id]) xconn[id].send({ t: 'button', button: target === 'me' ? 'claim' : 'v:' + target, down: true }); else await tapLabel(target === 'me' ? 'IT WAS ME!' : Object.keys(ids).find(n => ids[n] === target)); };
+  const before1 = await xscore();
+  for (const id of [ids.Alice, ids.Cara, ids.Real]) await xvote(id, id === x.odd ? 'me' : x.odd);
+  check('when every vote is in, the unmask starts', await waitFor(async () => (await X()) === 'unmask', 3000));
+  await ev('__console.instance.advance()'); await sleep(200); // the stamp lands
+  x = await xr(); const after1 = await xscore();
+  const oddName = Object.keys(ids).find(n => ids[n] === x.odd);
+  check('caught: each catcher +100, and the odd one +200 for "It was me!"', x.res.kind === 'caught'
+    && Object.keys(after1).every(n => after1[n] - before1[n] === (n === oddName ? 200 : 100)), JSON.stringify({ x, after1 }));
+  check('the phones learn the truth at the unmask', await waitFor(async () => (await pv('document.querySelector("#card .cx")?.textContent || ""')).includes(x.oddQ), 3000));
+  // round 2: the host hides the odd one's answer, so the round doesn't count; showing it again scores it
+  await ev('__console.instance.advance()'); await sleep(150); // scores
+  await ev('__console.instance.advance()'); await sleep(150); // intro
+  await ev('__console.instance.advance()'); await sleep(150); // write
+  for (const c of [A, C]) c.send({ t: 'text', text: 'pizza' }); await submit('pasta');
+  await waitFor(async () => (await X()) === 'reveal', 3000); await ev('__console.instance.advance()'); await sleep(200);
+  x = await xr();
+  const card2 = await ev(`(h=>h&&({x:h.x+h.w/2,y:h.y+h.h/2}))(__console.instance.hits.find(h=>h.id==="${x.odd}"))`);
+  const click2 = () => ev(`(c=>{for(const t of ['mousemove','mousedown'])c.dispatchEvent(new MouseEvent(t,{clientX:${card2?.x},clientY:${card2?.y},bubbles:true}));1})(document.querySelector('canvas'))`);
+  await click2(); await sleep(150);
+  const hid2 = await ev(`__console.instance.cur.hidden.has("${x.odd}")`);
+  const before2 = await xscore();
+  await ev('__console.instance.advance()'); await sleep(150); // discuss -> vote
+  for (const id of [ids.Alice, ids.Cara, ids.Real]) if (id !== x.odd) await xvote(id, x.odd);
+  await sleep(150); await ev('__console.instance.advance()'); await sleep(100); // vote -> unmask
+  await ev('__console.instance.advance()'); await sleep(200); // the stamp
+  const void2 = await xr(), mid2 = await xscore();
+  await click2(); await sleep(200);
+  const back2 = await xr();
+  check('the host clicks the odd answer to hide it: the round is void; a second click brings it back and scores it',
+    !!card2 && hid2 && void2.res.kind === 'void' && JSON.stringify(mid2) === JSON.stringify(before2) && back2.res.kind !== 'void', JSON.stringify({ card2, hid2, void2: void2.res, back2: back2.res }));
+  // the last three rounds with nobody answering: each goes straight to a void unmask, then the final scores
+  for (let i = 0; i < 30 && (await X()) !== 'final'; i++) { await ev('__console.instance.advance()'); await sleep(80); }
+  check('five rounds, then the final scores', (await X()) === 'final' && (await ev('__console.instance.round')) === 5);
+  const oddTurns = await ev('[...__console.instance.turns.values()].reduce((a,b)=>a+b,0)');
+  check('every round dealt one odd question', oddTurns === 5, String(oddTurns));
+  await ev('__console.menu()'); await sleep(300);
+
   // ---- laptop controls ----
   const key = (code, up = true) => ev(`dispatchEvent(new KeyboardEvent('keydown',{code:'${code}'}));${up ? `dispatchEvent(new KeyboardEvent('keyup',{code:'${code}'}));` : ''}1`);
   await key('Escape'); await sleep(200);

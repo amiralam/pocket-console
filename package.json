@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/deck.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/tall-tales.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/wisecracks.mjs && node test/e2e.js"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/deck.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/tall-tales.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/wisecracks.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/crossed-wires.mjs && node test/e2e.js"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

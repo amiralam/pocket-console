@@ -294,7 +294,7 @@ These are the steps and numbers the shipped assets went through. `tools/art/proc
 Icons are the menu card's fallback when a game has no cover. They are written by hand as SVG:
 - **Canvas:** a 96×96 viewBox with `fill="none"`.
 - **Lines:** ink strokes (`#2a2420`), `stroke-linecap="round"` and `stroke-linejoin="round"`, stroke width 2–4.
-- **Fills:** one or two flat colours from the illustration family. The shipped icons use coral `#e9876b`, ochre `#e2a63b`, teal `#3f8f8c` and berry `#9a3550`, plus paper `#f7f1e3` for highlights.
+- **Fills:** one or two flat colours from the illustration family. The shipped icons use coral `#e9876b`, ochre `#e2a63b`, teal `#3f8f8c`, berry `#9a3550` and sage `#8fa77f`, plus paper `#f7f1e3` for highlights.
 - **Secondary lines** (motion swooshes, shading) at opacity 0.3–0.7.
 - No text.
 
@@ -330,6 +330,7 @@ Every music file is cut into a seamless loop with `tools/audio/loop.py`. These a
 | Blend In | 87.3 s (`6 18 6`) | Instrumental sneaky comedic noir jazz for a party game about spotting an impostor in a police lineup. Slow tiptoeing tempo around 88 BPM. Walking upright bass, brushed snare, finger snaps, a muted trumpet with a sly, suspicious melody, vibraphone and a low clarinet answering, occasional soft piano stabs. Mysterious, playful and a little tense but never scary, like a 1950s detective cartoon. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
 | Tall Tales | 80.0 s (`4 14 4 0.75`) | Instrumental whimsical, mischievous storytelling music for a bluffing trivia party game where friends swap outrageous tall tales in a cozy fireside den. Easy medium bounce around 108 BPM. Clarinet and muted trumpet trade a sly, winking, hummable melody, as if each phrase is a story that grows a little taller; plucky banjo and pizzicato strings; walking tuba and upright bass; brushed snare and woodblock; occasional slide trombone wink. Playful, cheeky and warm, like a 1950s picture-book cartoon about a fisherman's exaggerated story. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
 | Wisecracks | 62.1 s (defaults) | Instrumental cheeky, bouncy vaudeville comedy-club music for a party game where friends write funny answers that go head to head on a little cabaret stage. Jaunty medium bounce around 116 BPM. Muted trumpet and clarinet trade a cheeky, witty, hummable melody with playful little pauses, like a comedian timing a joke; honky-tonk upright piano comping; walking upright bass; brushed snare with the odd rimshot accent; occasional slide trombone and woodblock winks. Playful, witty and warm, like a 1950s cartoon about a nightclub comic. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
+| Crossed Wires | 81.6 s (defaults) | Instrumental quizzical, comedic puzzle music for a party game where friends answer questions down the line in a vintage telephone exchange, and one of them has a crossed wire. Easy tiptoeing bounce around 100 BPM. Bassoon and oboe trade a curious, slightly lopsided, hummable melody, as if each phrase answers a question nobody quite asked; celesta twinkles; plucked harp; light upright bass; temple blocks and soft brushes. Puzzled, playful and warm, like a 1960s cartoon about a mixed-up switchboard operator. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
 
 ### Stings: `compose_music`, 4000–5000 ms
 
@@ -347,6 +348,7 @@ Very short instrumental <ending fanfare | reveal sting | getaway sting>: <instru
 | Blend In `final` | 5 s | Very short instrumental jazzy finale: muted trumpet and vibraphone play a triumphant "case closed" flourish over walking bass and brushes, ending on a warm final chord with a brushed cymbal swell that rings out. Starts immediately. No vocals. |
 | Tall Tales `final` | 5 s | Very short instrumental ending fanfare for a fireside storytelling party game: clarinet, muted trumpet, banjo and tuba play a quick, cheeky "and that's the truth!" flourish ending on a warm final chord with a cymbal crash that rings out. Playful, 1950s cartoon feel. Starts immediately. No vocals. |
 | Wisecracks `final` | 5 s | Very short instrumental ending fanfare for a comedy-club party game: muted trumpet, clarinet, upright piano and drums play a quick, cheeky punchline flourish ending on a big warm final chord with a cymbal crash that rings out. Playful, 1950s cartoon feel. Starts immediately. No vocals. |
+| Crossed Wires `final` | 5 s | Very short instrumental ending fanfare for a telephone-exchange party game: bassoon, oboe, celesta and harp play a quick, cheeky "line cleared!" flourish ending on a warm final chord with a cymbal crash that rings out. Playful, 1960s cartoon feel. Starts immediately. No vocals. |
 
 ### Effects: ElevenLabs `text_to_sound_effects`, 0.5–1.5 s
 
@@ -387,6 +389,9 @@ These are the prompts that shipped:
 | `tall-tales/fooled` | 1.5 s | comedic sad trombone wah-wah, a short descending slide trombone fail, one playful phrase, starts instantly |
 | `wisecracks/win` | 1.2 s | loud close-up drum rimshot punchline, two quick snare hits and a cymbal splash, one comedy ba-dum-tss, short, starts instantly |
 | `wisecracks/sweep` | 1.5 s | a small club audience bursting into enthusiastic applause and cheering, one short lively burst, starts instantly |
+| `crossed-wires/unmask` | 1.2 s | loud close-up old telephone bell ringing once, a single bright metallic brrring, short, starts instantly |
+| `crossed-wires/caught` | 1 s | loud close-up heavy telephone receiver slammed down onto its cradle, single solid clunk with a tiny bell ding, short, starts instantly |
+| `crossed-wires/escaped` | 1 s | comedic cartoon boing of a stretched curly telephone cord springing back, one wobbly twang, short, starts instantly |
 
 ### Processing and file specs
 
@@ -550,6 +555,16 @@ Use case: full-screen background for a comedy writing party game where two funny
 </details>
 
 <details>
+<summary><b>Crossed Wires background</b> → <code>public/games/crossed-wires/bg.webp</code></summary>
+
+References: none
+
+```text
+Use case: full-screen background for a social deduction party game where one player secretly got a slightly different question, landscape 16:9. A vintage telephone exchange painted in gouache: a plain warm cream wall above low honey wooden panelling along the bottom edge, tall walnut switchboard cabinets at the far left and right edges with rows of plain round brass jack sockets and looping patch cords, two of the cords crossed and tangled near the right edge, a small teal-shaded desk lamp on the switchboard shelf at the lower right, two old candlestick telephones without dials on the shelf at the lower left, a few loose curly phone cords looping in from the top corners. The large middle area stays calm and plain for interface panels. No people, no clutter in the middle, no clocks, dials, signs or labels on the jacks, no lettering or numerals anywhere.
+```
+</details>
+
+<details>
 <summary><b>Orb Smash cover</b> → <code>public/games/orb-smash/cover.webp</code></summary>
 
 References: `art/reference/cast-sheet.png`, `public/games/orb-smash/bg.webp`
@@ -596,6 +611,16 @@ References: `art/reference/cast-sheet.png`, `public/games/wisecracks/bg.webp`
 
 ```text
 Use case: key art for a game card in a menu, landscape 16:9; it will be cropped to a wide strip, so keep all heads and faces inside the middle horizontal band with generous margins at top and bottom. On the little cabaret stage with the red velvet curtains, teal wall and old-fashioned standing microphones from the second reference image, two characters from the first reference face off at the two microphones like rival comedians in a joke duel: on the left the woman with the tall curly brown bun, big cat-eye glasses, red lips and mustard ribbed turtleneck delivers a punchline with a cool, smug sideways grin; on the right the gangly young man with the tall brown quiff, big ears, freckles and plum jacket over a white shirt fires back, eager and wide-eyed, one finger raised. In the front row at the lower edge, seen waist-up from the side, the round bearded man with tiny round glasses, slate blue knit beanie with a pompom and teal coat roars with laughter, and the bald old man with the white walrus mustache, sage green tweed jacket and teal bow tie holds up his phone to vote with a grudging smirk. Keep every character exactly as in the first reference. Funny, theatrical, waist-up framing. No signs, posters, clocks or screens with content, no lettering or numerals anywhere.
+```
+</details>
+
+<details>
+<summary><b>Crossed Wires cover</b> → <code>public/games/crossed-wires/cover.webp</code></summary>
+
+References: `art/reference/cast-sheet.png`, `public/games/crossed-wires/bg.webp`
+
+```text
+Use case: key art for a game card in a menu, landscape 16:9; it will be cropped to a wide strip, so keep all heads and faces inside the middle horizontal band with generous margins at top and bottom. In the vintage telephone exchange with the walnut switchboards and looping patch cords from the second reference image, four characters from the first reference stand shoulder to shoulder, each holding an old-fashioned telephone receiver to one ear, its curly cord running back to the switchboard: the lanky man with the grey-brown flat cap, long nose, curled mustache, terracotta red scarf and tan coat answers with a sly, theatrical grin; the woman with the tall curly brown bun, big cat-eye glasses, red lips and mustard ribbed turtleneck gives a knowing sideways glance; the bald old man with the white walrus mustache, sage green tweed jacket and teal bow tie squints with deep suspicion; and in the middle the round bearded man with tiny round glasses, slate blue knit beanie with a pompom and teal coat over a cream cable-knit sweater is utterly baffled, scratching his head, his own cord comically crossed over everyone else's and tied in a knot, while the other three side-eye him. Keep every character exactly as in the first reference. Funny, theatrical, waist-up framing. No clocks, dials, signs or labels, no question marks, lettering or numerals anywhere.
 ```
 </details>
 
