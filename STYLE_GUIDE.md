@@ -329,6 +329,7 @@ Every music file is cut into a seamless loop with `tools/audio/loop.py`. These a
 | Star Roll | 74.0 s (`4 14 0.5 0.8`) | Instrumental playful, bouncy music for a marble-rolling party game played on a sheet of graph paper taped to an artist's desk. Around 120 BPM. Marimba and xylophone play a curious, cheerful melody with glockenspiel sparkles; pizzicato strings; woodblock and soft shaker; light upright bass. Feels like a whimsical 1960s animated educational film: clever, light and tidy. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
 | Blend In | 87.3 s (`6 18 6`) | Instrumental sneaky comedic noir jazz for a party game about spotting an impostor in a police lineup. Slow tiptoeing tempo around 88 BPM. Walking upright bass, brushed snare, finger snaps, a muted trumpet with a sly, suspicious melody, vibraphone and a low clarinet answering, occasional soft piano stabs. Mysterious, playful and a little tense but never scary, like a 1950s detective cartoon. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
 | Tall Tales | 80.0 s (`4 14 4 0.75`) | Instrumental whimsical, mischievous storytelling music for a bluffing trivia party game where friends swap outrageous tall tales in a cozy fireside den. Easy medium bounce around 108 BPM. Clarinet and muted trumpet trade a sly, winking, hummable melody, as if each phrase is a story that grows a little taller; plucky banjo and pizzicato strings; walking tuba and upright bass; brushed snare and woodblock; occasional slide trombone wink. Playful, cheeky and warm, like a 1950s picture-book cartoon about a fisherman's exaggerated story. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
+| Wisecracks | 62.1 s (defaults) | Instrumental cheeky, bouncy vaudeville comedy-club music for a party game where friends write funny answers that go head to head on a little cabaret stage. Jaunty medium bounce around 116 BPM. Muted trumpet and clarinet trade a cheeky, witty, hummable melody with playful little pauses, like a comedian timing a joke; honky-tonk upright piano comping; walking upright bass; brushed snare with the odd rimshot accent; occasional slide trombone and woodblock winks. Playful, witty and warm, like a 1950s cartoon about a nightclub comic. Sparse and quiet enough for people to talk over. Even energy throughout, no long intro, no fade-out and no final ending, so it can loop. No vocals. |
 
 ### Stings: `compose_music`, 4000–5000 ms
 
@@ -345,6 +346,7 @@ Very short instrumental <ending fanfare | reveal sting | getaway sting>: <instru
 | Blend In `escaped` | 4 s | Very short instrumental sneaky getaway sting: a sly clarinet tiptoes up and down over pizzicato strings and ends with a cheeky trombone slide, like a cartoon thief slipping away unnoticed. Comedic. Starts immediately. No vocals. |
 | Blend In `final` | 5 s | Very short instrumental jazzy finale: muted trumpet and vibraphone play a triumphant "case closed" flourish over walking bass and brushes, ending on a warm final chord with a brushed cymbal swell that rings out. Starts immediately. No vocals. |
 | Tall Tales `final` | 5 s | Very short instrumental ending fanfare for a fireside storytelling party game: clarinet, muted trumpet, banjo and tuba play a quick, cheeky "and that's the truth!" flourish ending on a warm final chord with a cymbal crash that rings out. Playful, 1950s cartoon feel. Starts immediately. No vocals. |
+| Wisecracks `final` | 5 s | Very short instrumental ending fanfare for a comedy-club party game: muted trumpet, clarinet, upright piano and drums play a quick, cheeky punchline flourish ending on a big warm final chord with a cymbal crash that rings out. Playful, 1950s cartoon feel. Starts immediately. No vocals. |
 
 ### Effects: ElevenLabs `text_to_sound_effects`, 0.5–1.5 s
 
@@ -383,6 +385,8 @@ These are the prompts that shipped:
 | `blend-in/flash` | 0.8 s | vintage camera flash bulb pop with a mechanical shutter click, police mugshot photo |
 | `tall-tales/truth` | 1.2 s | loud close-up bright glockenspiel struck twice rising, a cheerful two-note correct-answer ding-ding, ringing out clean, starts instantly |
 | `tall-tales/fooled` | 1.5 s | comedic sad trombone wah-wah, a short descending slide trombone fail, one playful phrase, starts instantly |
+| `wisecracks/win` | 1.2 s | loud close-up drum rimshot punchline, two quick snare hits and a cymbal splash, one comedy ba-dum-tss, short, starts instantly |
+| `wisecracks/sweep` | 1.5 s | a small club audience bursting into enthusiastic applause and cheering, one short lively burst, starts instantly |
 
 ### Processing and file specs
 
@@ -392,7 +396,7 @@ Both tools need ffmpeg and numpy.
   - It finds a loop point on the beat and bakes in a 250 ms crossfade, so the file loops end to start with no seam.
   - Defaults: `4 14 0.5 0.55`.
   - Raise `end_margin` when the track fades out, and `start_min` when it fades in.
-  - Output: stereo MP3, 44.1 kHz, 128 kbps; loops of 74–87 s, about 1.2–1.4 MB each.
+  - Output: stereo MP3, 44.1 kHz, 128 kbps; loops of 62–87 s, about 1.0–1.4 MB each.
 - **Effects:** run `python3 tools/audio/sfx.py raw.mp3 public/games/<id>/sound/<event>.mp3 [max_seconds]`.
   - It cuts the silence before the attack, trims the dead tail and fades the end.
   - It levels the sound to a -1 dBFS peak, but no louder than -12 dBFS RMS over its loud part.
@@ -536,6 +540,16 @@ Use case: full-screen background for a bluffing trivia party game about telling 
 </details>
 
 <details>
+<summary><b>Wisecracks background</b> → <code>public/games/wisecracks/bg.webp</code></summary>
+
+References: none
+
+```text
+Use case: full-screen background for a comedy writing party game where two funny answers go head to head, landscape 16:9. A small vintage cabaret comedy club stage in the evening painted in gouache: heavy terracotta red velvet curtains gathered at the far left and right edges, a plain dusty teal back wall with one soft warm round spotlight glow in the middle, a row of small round warm footlights along the bottom edge of the honey wooden stage floor, an old-fashioned standing microphone on a stand near the far left edge and another near the far right edge, facing each other, and a little wooden stool beside one of them. The large middle area stays calm and plain for interface panels. No people, no clutter in the middle, no posters or signs, no lettering anywhere.
+```
+</details>
+
+<details>
 <summary><b>Orb Smash cover</b> → <code>public/games/orb-smash/cover.webp</code></summary>
 
 References: `art/reference/cast-sheet.png`, `public/games/orb-smash/bg.webp`
@@ -572,6 +586,16 @@ References: `art/reference/cast-sheet.png`, `public/games/tall-tales/bg.webp`. T
 
 ```text
 Use case: key art for a game card in a menu, landscape 16:9; it will be cropped to a wide strip, so keep all heads and faces inside the middle horizontal band with generous margins at top and bottom. In the cozy den with the mustard-striped wallpaper, fireplace and enormous mounted fish from the second reference image, the lanky man with the grey-brown flat cap, long nose, curled mustache, terracotta red scarf and tan coat from the first reference stands in front of the armchair telling an outrageous story, arms stretched impossibly wide to show the size of a fish, sly theatrical grin; the woman with the tall curly brown bun, cat-eye glasses and mustard turtleneck gives him a knowing sideways glance, the round bearded man with tiny round glasses and the slate blue beanie roars with laughter, and the bald old man with the white walrus mustache, sage green tweed jacket and teal bow tie squints at him with deep suspicion. Keep every character exactly as in the first reference. Each listener holds a phone. Funny, theatrical, waist-up framing. No clocks, dials, books or signs, no lettering or numerals anywhere.
+```
+</details>
+
+<details>
+<summary><b>Wisecracks cover</b> → <code>public/games/wisecracks/cover.webp</code></summary>
+
+References: `art/reference/cast-sheet.png`, `public/games/wisecracks/bg.webp`
+
+```text
+Use case: key art for a game card in a menu, landscape 16:9; it will be cropped to a wide strip, so keep all heads and faces inside the middle horizontal band with generous margins at top and bottom. On the little cabaret stage with the red velvet curtains, teal wall and old-fashioned standing microphones from the second reference image, two characters from the first reference face off at the two microphones like rival comedians in a joke duel: on the left the woman with the tall curly brown bun, big cat-eye glasses, red lips and mustard ribbed turtleneck delivers a punchline with a cool, smug sideways grin; on the right the gangly young man with the tall brown quiff, big ears, freckles and plum jacket over a white shirt fires back, eager and wide-eyed, one finger raised. In the front row at the lower edge, seen waist-up from the side, the round bearded man with tiny round glasses, slate blue knit beanie with a pompom and teal coat roars with laughter, and the bald old man with the white walrus mustache, sage green tweed jacket and teal bow tie holds up his phone to vote with a grudging smirk. Keep every character exactly as in the first reference. Funny, theatrical, waist-up framing. No signs, posters, clocks or screens with content, no lettering or numerals anywhere.
 ```
 </details>
 

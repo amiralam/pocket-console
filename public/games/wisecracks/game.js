@@ -58,13 +58,19 @@ export default {
     }
 
     // ---------- sound ----------
-    // The console's shared paper-and-pencil foley, with a synth fallback for each, plus synth jingles for the wins.
+    // The console's shared paper-and-pencil foley plus the game's own rimshot, applause and fanfare, each with a synth
+    // fallback. The soundtrack steps back while people read and vote, and comes up for the results.
+    api.music('sound/music.mp3');
+    const MUSIC_LEVEL = { intro: 0.7, write: 0.45, vote: 0.4, result: 0.6, scores: 0.7, trickWrite: 0.45, trickVote: 0.4, trickReveal: 0.5 }; // final: ducked in update()
     const snd = {
       deal: api.sound('/console/sound/deal.mp3'),
       pencil: api.sound('/console/sound/check.mp3'),
       tick: api.sound('/console/sound/clock.mp3'),
       stamp: api.sound('/console/sound/stamp.mp3'),
       go: api.sound('/console/sound/go.mp3'),
+      win: api.sound('sound/win.mp3'),
+      sweep: api.sound('sound/sweep.mp3'),
+      final: api.sound('sound/final.mp3'),
     };
     const chord = (root, steps, gap, vol = 0.16, delay = 0) => steps.forEach((s, i) => audio.tone(root * 2 ** (s / 12), 0.3, 'triangle', vol, null, delay + i * gap));
     const play = {
@@ -73,10 +79,10 @@ export default {
       pencil: (k = 0) => snd.pencil.play({ vol: 0.5, rate: 1 + k * 0.06 }) || audio.tone(600 + k * 60, 0.06, 'sine', 0.12),
       tick: () => snd.tick.play({ vol: 0.7 }) || audio.tone(1000, 0.06, 'square', 0.1),
       stamp: () => snd.stamp.play({ vol: 0.9 }) || audio.noise(0.12, 0.5, 'lowpass', 400),
-      win: () => chord(523, [0, 4, 7], 0.08, 0.14, 0.1),
-      sweep: () => chord(523, [0, 4, 7, 12, 16], 0.07, 0.16, 0.1),
+      win: () => snd.win.play({ vol: 0.7 }) || chord(523, [0, 4, 7], 0.08, 0.14, 0.1),
+      sweep: () => snd.sweep.play({ vol: 0.8 }) || chord(523, [0, 4, 7, 12, 16], 0.07, 0.16, 0.1),
       jinx: () => audio.tone(420, 0.4, 'triangle', 0.15, 200, 0.1),
-      final: () => chord(392, [0, 4, 7, 12], 0.1, 0.18),
+      final: () => snd.final.play({ vol: 0.9 }) || chord(392, [0, 4, 7, 12], 0.1, 0.18),
     };
 
     // ---------- phones ----------
@@ -109,7 +115,7 @@ export default {
     function layout(patch) { api.setConfig({ buttons: [], inputs: [], choice: false, stack: false, entry: null, ...patch }); syncCards(); }
 
     // ---------- flow ----------
-    function go(next, len = 0) { phase = next; phaseT = api.now(); phaseLen = len; }
+    function go(next, len = 0) { phase = next; phaseT = api.now(); phaseLen = len; api.musicLevel(MUSIC_LEVEL[next] ?? 1); }
 
     function startGame() {
       roster = [...api.players.values()].filter(isPhone).map(p => p.id);
@@ -448,6 +454,7 @@ export default {
         if (['write', 'vote', 'trickWrite', 'trickVote'].includes(phase) && phaseLen - (t - phaseT) < 5.2 && Math.floor(t) !== lastTick) { lastTick = Math.floor(t); play.tick(); }
         if (phase === 'trickReveal' && t - revealAt >= (trick.shown ? T.trickStep : 1.2)) advance();
         if (phase !== 'lobby' && phase !== 'final' && t - lastSync > 1.5) syncCards();
+        if (phase === 'final') api.musicLevel(t - phaseT < 6 ? 0.3 : 1); // the soundtrack steps back for the fanfare
       },
 
       draw(ctx, t) {
