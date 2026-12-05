@@ -1,9 +1,9 @@
 {
   "name": "Tall Tales",
-  "description": "Every fact is true, but one word is missing, and some facts are about you. Write a fake answer on your phone, then spot the real one among your friends' lies. 2-4 players.",
+  "description": "Every fact is true, but one word is missing, and some facts are about you. Write a fake answer on your phone, then spot the real one among your friends' lies. 2-8 players.",
   "tagline": "Fool your friends. Find the truth.",
   "controls": ["Type", "Pick"],
   "accent": "#8a5a2b",
-  "players": "2-4",
+  "players": "2-8",
   "order": 4
 }

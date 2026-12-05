@@ -31,13 +31,19 @@ check('two different strong words are not a jinx, though both mask to the same s
 
 // ---- who answers what ----
 let fair = true;
-for (const n of [3, 4]) for (let s = 1; s <= 50; s++) {
-  const ids = ['a', 'b', 'c', 'd'].slice(0, n), pairs = pairUp(ids, rng(s));
+for (const n of [3, 4, 5, 6, 7, 8]) for (let s = 1; s <= 50; s++) {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].slice(0, n), pairs = pairUp(ids, rng(s));
   if (pairs.length !== n || pairs.some(([x, y]) => x === y)) fair = false;
   for (const id of ids) if (pairs.filter(p => p.includes(id)).length !== 2) fair = false;
   if (new Set(pairs.map(p => [...p].sort().join())).size !== pairs.length) fair = false;
 }
 check('every player gets two prompts, every prompt two different players, no pair twice', fair);
+// a crowded matchup: 8 players, 6 voters
+{ const r = scoreMatch(['x', 'y'], [['c', 0], ['d', 0], ['e', 0], ['f', 0], ['g', 0], ['h', 0]], 2);
+  check('six votes, all one way, is a clean sweep', r.sweep && r.n[0] === 6 && r.pts[0] === (6 * PTS.vote + PTS.sweep) * 2 && r.pts[1] === 0); }
+{ const votes = new Map(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((v, i) => [v, ['a', 'b', 'c'].filter(x => x !== v).concat('h').slice(0, TRICK)]));
+  const got = tallyTrick(votes);
+  check('the Hat Trick tally adds up with 8 voters', [...got.values()].reduce((a, b) => a + b, 0) === 8 * TRICK - (votes.get('h').includes('h') ? 1 : 0)); }
 check('fewer than 3 players get no matchups', pairUp(['a', 'b']).length === 0);
 
 // ---- scoring a matchup ----

@@ -20,9 +20,10 @@ const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
 const PUBLIC = path.join(__dirname, 'public');
 const GAMES_DIR = path.join(PUBLIC, 'games');
 const CERT_DIR = path.join(__dirname, 'certs');
-// Player seat colors, in order. public/console/ui.js has the same list (PLAYER_COLORS) and a drawn character for each.
-const COLORS = ['#d2453c', '#4e79a7', '#e0a532', '#4e9a6a'];
-const MAX_PLAYERS = 4;
+// Player seat colors, in order. public/console/ui.js has the same list (PLAYER_COLORS); seats 1-4 have a drawn character,
+// seats 5-8 show their initial until theirs are drawn.
+const COLORS = ['#d2453c', '#4e79a7', '#e0a532', '#4e9a6a', '#d46f97', '#2b8ec7', '#a0673f', '#5c5f6e'];
+const MAX_PLAYERS = COLORS.length; // 8 phones; each game's meta.json says how many it plays with
 const PLAYER_TIMEOUT_MS = 8000;
 const MAX_MSG_BYTES = 16 * 1024;
 // Control messages only the server may send to the screen; phones cannot spoof them.
@@ -147,7 +148,7 @@ function listGames() {
     .map(d => {
       let meta = {};
       try { meta = JSON.parse(fs.readFileSync(path.join(GAMES_DIR, d.name, 'meta.json'), 'utf8')); } catch {}
-      return { id: d.name, name: meta.name || d.name, description: meta.description || '', players: meta.players || '1-4', order: meta.order ?? 99 };
+      return { id: d.name, name: meta.name || d.name, description: meta.description || '', players: meta.players || '1-8', order: meta.order ?? 99 };
     })
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 }
@@ -182,7 +183,7 @@ async function handler(req, res) {
       try {
         const data = JSON.parse(body || '{}');
         const p = joinPlayer(String(data.pid || ''), data.name);
-        if (!p) return json(res, 409, { error: 'full' });
+        if (!p) return json(res, 409, { error: 'full', max: MAX_PLAYERS });
         p.mode = 'http';
         for (const m of (data.msgs || []).slice(0, 50)) handlePhoneMsg(p, m);
         const reply = { id: p.id, color: p.color, out: p.outbox.splice(0) };
@@ -222,7 +223,7 @@ function attachWS(server) {
     }
     // phone
     const p = joinPlayer(q.get('pid') || crypto.randomUUID(), q.get('name'));
-    if (!p) { send(ws, { t: 'full' }); return ws.close(); }
+    if (!p) { send(ws, { t: 'full', max: MAX_PLAYERS }); return ws.close(); }
     if (p.ws && p.ws !== ws) try { p.ws.close(); } catch {}
     p.ws = ws; p.mode = 'ws';
     send(ws, { t: 'welcome', id: p.id, color: p.color });

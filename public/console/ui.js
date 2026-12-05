@@ -23,15 +23,20 @@ export const COLORS = {
   glass: '#f7f1e3', glassHi: '#fffaf0', backing: 'rgba(42,36,32,0.06)', glow: '#e5d9c0',
 };
 
-// One color per phone seat, assigned by the server in this order; the laptop's keyboard player gets the last one.
-// Each color has a character from the cast drawn wearing it (console/cast/av<n>.webp, a round avatar,
-// and p<n>.webp, the whole bust).
-export const PLAYER_COLORS = ['#d2453c', '#4e79a7', '#e0a532', '#4e9a6a'];
+// One color per phone seat (8 seats), assigned by the server in this order; the laptop's keyboard player has its own.
+// The first four seats and the keyboard have a character from the cast drawn wearing their color
+// (console/cast/av<n>.webp, a round avatar, and p<n>.webp, the whole bust). Seats 5-8 have no drawing yet,
+// so they show their initial on a disc of their color.
+export const PLAYER_COLORS = ['#d2453c', '#4e79a7', '#e0a532', '#4e9a6a', '#d46f97', '#2b8ec7', '#a0673f', '#5c5f6e'];
 export const KEYBOARD_COLOR = '#8e5a8c';
-const CAST = [...PLAYER_COLORS, KEYBOARD_COLOR];
-export const castIndex = color => CAST.indexOf(String(color).toLowerCase()) + 1; // 1..5, or 0 for an unknown color
-export const avatarUrl = color => castIndex(color) ? `/console/cast/av${castIndex(color)}.webp` : null;
-export const bustUrl = color => castIndex(color) ? `/console/cast/p${castIndex(color)}.webp` : null;
+// Cast numbers: seats 1-4 are 1-4 and the keyboard stays 5, so its character never moves to a new seat.
+const CAST = [...PLAYER_COLORS.slice(0, 4), KEYBOARD_COLOR, ...PLAYER_COLORS.slice(4)];
+const DRAWN = 5; // cast numbers that have art files; raise it when av6.webp/p6.webp and on are added
+export const DRAWN_COLORS = CAST.slice(0, DRAWN).filter(c => c !== KEYBOARD_COLOR); // seat colors with a drawn character
+export const castIndex = color => CAST.indexOf(String(color).toLowerCase()) + 1; // 1..9, or 0 for an unknown color
+const drawn = color => castIndex(color) > 0 && castIndex(color) <= DRAWN;
+export const avatarUrl = color => drawn(color) ? `/console/cast/av${castIndex(color)}.webp` : null;
+export const bustUrl = color => drawn(color) ? `/console/cast/p${castIndex(color)}.webp` : null;
 
 // role -> [min px, fraction of screen height, max px, weight, tracking in em, family]
 const SCALE = {
@@ -116,7 +121,7 @@ export function createUI(ctx, view) {
   let grainPattern = null;
 
   const ui = {
-    COLORS, FONT, SERIF, HAND, PLAYER_COLORS, ease, deep, inkOn,
+    COLORS, FONT, SERIF, HAND, PLAYER_COLORS, DRAWN_COLORS, ease, deep, inkOn,
     get u() { return Math.min(W() / 1920, H() / 1080); },
     get gutter() { return clamp(W() * 0.03, 24, 64); },
     get reducedMotion() { return reduced.matches; },
@@ -252,7 +257,7 @@ export function createUI(ctx, view) {
       const scores = o.score ? list.map(o.score) : null;
       const top = scores ? Math.max(...scores) : 0;
       const leader = o.leader !== false && scores && top > 0 && scores.filter(s => s === top).length === 1 ? list[scores.indexOf(top)] : null;
-      const ar = h * 0.36, pad = h * 0.14;
+      const narrow = pw < h * 3.8, ar = h * (narrow ? 0.32 : 0.36), pad = h * (narrow ? 0.1 : 0.14);
       list.forEach((p, i) => {
         const x = x0 + i * (pw + gap), dim = o.dim?.(p);
         ui.panel(x, y, pw, h, { r: h / 2, ring: p === leader ? COLORS.ink : null, ringW: 2.5, alpha: dim ? 0.55 : 1 }); // the leader: a double ink line, and the gold crown
@@ -260,10 +265,18 @@ export function createUI(ctx, view) {
         ui.avatar(p, ax, ay, ar, { alpha: dim ? 0.55 : 1 });
         if (p === leader) ui.crown(ax, y - h * 0.04, h * 0.46);
         if (o.badge?.(p)) ui.check(ax + ar * 0.78, ay - ar * 0.72, ar * 0.42);
-        const scoreW = scores ? ui.measure('0000', 'title', { size: h * 0.46 }) : 0;
-        const nameX = ax + ar + pad * 0.9, nameMax = x + pw - pad * 1.6 - scoreW - nameX;
-        ui.text(p.name, nameX, ay, 'label', { align: 'left', maxW: Math.max(20, nameMax), alpha: dim ? 0.6 : 1 });
-        if (scores) ui.text(String(scores[i]), x + pw - pad * 1.6, ay + h * 0.02, 'title', { align: 'right', size: h * 0.46, color: deep(p.color) });
+        const nameX = ax + ar + pad * 0.9;
+        if (narrow && scores) {
+          // a crowded strip (5+ players): the score goes under the name instead of beside it
+          const maxW = Math.max(20, x + pw - pad * 1.2 - nameX);
+          ui.text(p.name, nameX, ay - h * 0.17, 'label', { align: 'left', size: h * 0.27, maxW, alpha: dim ? 0.6 : 1 });
+          ui.text(String(scores[i]), nameX, ay + h * 0.19, 'title', { align: 'left', size: h * 0.36, color: deep(p.color) });
+        } else {
+          const scoreW = scores ? ui.measure('0000', 'title', { size: h * 0.46 }) : 0;
+          const nameMax = x + pw - pad * 1.6 - scoreW - nameX;
+          ui.text(p.name, nameX, ay, 'label', { align: 'left', maxW: Math.max(20, nameMax), alpha: dim ? 0.6 : 1, ...(narrow ? { size: h * 0.3 } : {}) });
+          if (scores) ui.text(String(scores[i]), x + pw - pad * 1.6, ay + h * 0.02, 'title', { align: 'right', size: h * 0.46, color: deep(p.color) });
+        }
       });
       return { y, h };
     },
@@ -313,7 +326,11 @@ export function createUI(ctx, view) {
       ui.text(o.title || 'Results', w / 2, h * 0.14 + (1 - t0) * 20, 'display', { alpha: t0, color: o.accent || COLORS.fg });
       const sub = allZero ? (o.empty || 'No winner this time') : allTied ? 'Everyone tied!' : (rows.filter(r => r.rank === 1).length > 1 ? 'It\'s a tie at the top!' : `${rows[0]?.p.name} wins!`);
       ui.text(sub, w / 2, h * 0.14 + ui.type('display') * 0.74, 'hand', { alpha: t0, color: COLORS.dim });
-      const rw = clamp(w * 0.5, 560, 980), rh = clamp(h * 0.09, 62, 104), gap = rh * 0.26;
+      // rows shrink to fit a crowd: up to 9 rows (8 phones and the keyboard) between y = 0.3h and the keycap hints,
+      // counting the taller first-place rows (several when they tie)
+      const firsts = allZero || allTied ? 0 : rows.filter(r => r.rank === 1).length;
+      const fit = (h * 0.56) / (rows.length + 0.18 * firsts + 0.26 * Math.max(0, rows.length - 1));
+      const rw = clamp(w * 0.5, 560, 980), rh = Math.min(clamp(h * 0.09, 62, 104), Math.max(36, fit)), gap = rh * 0.26;
       let y = h * 0.3;
       rows.forEach((r, i) => {
         const big = r.rank === 1 && !allZero && !allTied, s = big ? 1.18 : 1, rowH = rh * s, rowW = rw * (big ? 1.06 : 1);

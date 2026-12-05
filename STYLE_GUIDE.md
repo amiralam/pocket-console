@@ -83,7 +83,7 @@ These eight colours are written into every image prompt through the style block.
 
 ### Seat colours and the cast
 
-Each player seat has a colour, given out by the server in seat order. Each seat has a cast character wearing that colour. The hex values come from `PLAYER_COLORS` and `KEYBOARD_COLOR` in `ui.js`, and from `COLORS` in `server.js`.
+Each player seat has a colour, given out by the server in seat order (8 phone seats). Seats 1-4 and the Keyboard have a cast character wearing that colour; seats 5-8 don't yet. When their characters are drawn, they become cast numbers 6-9 (`av6`-`av9`, `p6`-`p9`, because the Keyboard keeps 5), and `DRAWN` in `ui.js` goes up to match. The hex values come from `PLAYER_COLORS` and `KEYBOARD_COLOR` in `ui.js`, and from `COLORS` in `server.js`.
 
 | Seat | Colour | Character | What they wear in that colour | Files |
 |---|---|---|---|---|
@@ -91,6 +91,10 @@ Each player seat has a colour, given out by the server in seat order. Each seat 
 | 2 | `#4e79a7` blue | Beanie | slate-blue knit beanie | `cast/av2.webp`, `p2.webp` |
 | 3 | `#e0a532` mustard | Bun | mustard turtleneck | `cast/av3.webp`, `p3.webp` |
 | 4 | `#4e9a6a` green | Walrus | sage-green tweed jacket | `cast/av4.webp`, `p4.webp` |
+| 5 | `#d46f97` rose | not drawn yet | | the initial on a rose disc |
+| 6 | `#2b8ec7` cerulean | not drawn yet | | the initial on a cerulean disc |
+| 7 | `#a0673f` cinnamon | not drawn yet | | the initial on a cinnamon disc |
+| 8 | `#5c5f6e` charcoal | not drawn yet | | the initial on a charcoal disc |
 | Keyboard | `#8e5a8c` plum | Quiff | plum jacket | `cast/av5.webp`, `p5.webp` |
 
 If a seat colour ever changes, repaint that character's garment to match.

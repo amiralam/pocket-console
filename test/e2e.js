@@ -404,6 +404,17 @@ async function waitFor(fn, ms = 3000) { const t0 = Date.now(); while (Date.now()
   await ev('__console.menu()'); await sleep(300);
   check('back to the menu resets the phone layout', A.configs().at(-1) === null && (await pv('document.getElementById("title").textContent')) === 'Main menu');
 
+  // ---- eight seats ----
+  const phonesOnScreen = () => ev('[...__console.players.keys()].filter(id => id !== "local").length');
+  let fill = 0;
+  while ((await phonesOnScreen()) < 8 && fill < 12) await postInput({ pid: `seat${fill++}`, name: `Seat${fill}`, cv: -1, msgs: [] });
+  await sleep(200);
+  const over = await postInput({ pid: 'seatOver', name: 'Over', cv: -1, msgs: [] });
+  const W9 = phone('seatOverWs', 'OverWs'); await W9.open.catch(() => {}); await sleep(300);
+  check('eight phones get a seat; a ninth is turned away over HTTP and WebSocket',
+    (await phonesOnScreen()) === 8 && over.error === 'full' && over.max === 8 && W9.got.some(m => m.t === 'full' && m.max === 8), JSON.stringify(over));
+  check('the lobby shows all eight seats', (await ev('document.querySelectorAll("#roster .slot:not(.open)").length')) === 8 && (await ev('document.getElementById("count").textContent')) === '8 of 8 joined');
+
   const failed = results.filter(r => !r.ok).length;
   console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exit(failed ? 1 : 0);

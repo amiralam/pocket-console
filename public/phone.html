@@ -93,6 +93,8 @@
   /* player badge: their colour in an ink ring, with their character from the console drawn over it */
   #dot { flex: none; position: relative; width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
     background: var(--c); box-shadow: 0 0 0 2px var(--ink); }
+  /* the initial, for a seat with no drawn character yet; the drawing covers it when there is one */
+  #ini { position: absolute; inset: 0; display: grid; place-items: center; font: 800 20px/1 var(--serif); color: var(--on-c); }
   #av { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: translateY(7%) scale(1.12); -webkit-user-drag: none; }
   #pname { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #link { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; min-width: 44px; padding: 0 13px; border-radius: 999px;
@@ -221,6 +223,11 @@
   #buttons.stack button { min-height: 54px; padding: 10px 14px; font-size: clamp(17px, 4.8vw, 21px); line-height: 1.2; border-radius: 14px; --lift: 4px; overflow-wrap: anywhere; }
   #buttons.stack button.picked { padding: 10px 104px 10px 14px; transform: translateY(3px); }
   #buttons.stack button.picked::after { top: 50%; translate: 0 -50%; }
+  /* a long stacked list (a big group's answers): the pad keeps its natural height and the list scrolls in the rest */
+  #buttons.stack.scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+    padding: 2px 4px 8px; margin: -2px -4px 0; grid-auto-rows: max-content; align-content: start; }
+  #buttons.stack.scroll button { touch-action: pan-y; }
+  #ctrl:has(#buttons.scroll) #pad { flex: 0 0 auto; }
 
   /* text entry (config.entry): a paper field and a send button, under the private card */
   #entry { display: flex; gap: 10px; width: 100%; margin-bottom: 14px; }
@@ -322,7 +329,7 @@
 
 <section id="ctrl" class="screen hidden">
   <div id="top">
-    <div class="chip glass"><div id="dot" aria-hidden="true"><img id="av" alt="" hidden draggable="false"></div><div id="pname"></div></div>
+    <div class="chip glass"><div id="dot" aria-hidden="true"><span id="ini"></span><img id="av" alt="" hidden draggable="false"></div><div id="pname"></div></div>
     <button id="link" aria-label="Connection: connecting"><i aria-hidden="true"></i><span>Connecting</span></button>
     <div class="spacer"></div>
     <button id="recenter" class="glass hidden" aria-label="Re-center">
@@ -371,6 +378,7 @@
   const st = { perm: '-', conn: 'connecting', mode: 'ws', alpha: null, beta: null, gamma: null, swings: 0, motionEvents: 0, peak: 0 };
   let cfg = { v: -1, inputs: [], buttons: [] };
   let ws = null, httpQueue = [], myName = 'Player', myId = null, startedAt = 0;
+  let seats = 8; // how many phones the console seats; the server says so when it turns one away
   let calib = null, lastAim = null, lastTilt = null, lastSwing = 0, lastMotion = null;
   let cfgSwings = 0, hintTimer = 0, lastPress = 0;
   let myColor = null;
@@ -390,15 +398,18 @@
     const l = lum(h), ratio = o => { const x = lum(o.slice(1)); return (Math.max(l, x) + .05) / (Math.min(l, x) + .05); };
     return ratio(PAPER) > ratio(INK) ? PAPER : INK;
   }
-  // The console's illustrated cast: one character per player colour.
+  // The console's illustrated cast, for the seats that have a drawing (seats 1-4; ui.js castIndex has the same numbers).
+  // Seats 5-8 have none yet and show the player's initial.
   const AVATARS = { '#d2453c': 1, '#4e79a7': 2, '#e0a532': 3, '#4e9a6a': 4 };
   function setColor(c) {
     myColor = c;
     const root = document.documentElement.style;
     root.setProperty('--c', c); root.setProperty('--on-c', onColor(c));
+    $('ini').textContent = (myName.trim()[0] || '?').toUpperCase();
     const img = $('av'), n = AVATARS[String(c).toLowerCase()];
-    img.onload = () => { img.hidden = false; };
-    img.onerror = () => { img.hidden = true; };
+    img.onload = () => { img.hidden = false; $('ini').hidden = true; };
+    img.onerror = () => { img.hidden = true; $('ini').hidden = false; };
+    $('ini').hidden = !!n;
     if (n) img.src = `/console/cast/av${n}.webp`; else { img.hidden = true; img.removeAttribute('src'); }
   }
   const opt = k => ({ ...DEFAULTS[k], ...(cfg[k] || {}) });
@@ -429,7 +440,7 @@
       const msgs = httpQueue.splice(0);
       try {
         const r = await fetch('/api/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, name: myName, cv: cfg.v, msgs }) });
-        if (r.status === 409) st.conn = 'game full';
+        if (r.status === 409) { st.conn = 'game full'; seats = (await r.json().catch(() => ({}))).max || seats; }
         else {
           const d = await r.json(); st.conn = 'connected';
           onServer({ t: 'welcome', id: d.id, color: d.color });
@@ -457,7 +468,7 @@
       if (m.color && m.color !== myColor) setColor(m.color); // HTTP polling repeats welcome ~30x a second
       if (m.id && m.id !== myId) { myId = m.id; markSelf(); }
     }
-    else if (m.t === 'full') st.conn = 'game full (4 players max)';
+    else if (m.t === 'full') { seats = m.max || seats; st.conn = `game full (${seats} players max)`; }
     else if (m.t === 'config') applyConfig(m.config);
     else if (m.t === 'feedback') feedback(m);
     else if (m.t === 'score') setScore(m.score ?? '');
@@ -526,6 +537,11 @@
     box.dataset.n = list.length > 4 ? 'many' : String(list.length);
     box.classList.toggle('choice', !!cfg.choice);
     box.classList.toggle('stack', !!cfg.stack);
+    // A long stacked list (a big group's answers) may not fit, so it scrolls. Its buttons skip the touch handlers
+    // and answer to the mouse events a finished tap sends, so dragging the list never picks anything.
+    const scroller = !!cfg.stack && list.length > 4;
+    box.classList.toggle('scroll', scroller);
+    box.scrollTop = 0;
     box.classList.remove('has-pick');
     for (const b of list) {
       const el = document.createElement('button');
@@ -540,9 +556,11 @@
         send({ t: 'button', button: b.id, down: true });
       };
       const up = e => { e.preventDefault(); if (!el.classList.contains('down')) return; el.classList.remove('down'); send({ t: 'button', button: b.id, down: false }); };
-      el.addEventListener('touchstart', down, { passive: false });
-      el.addEventListener('touchend', up, { passive: false });
-      el.addEventListener('touchcancel', up, { passive: false });
+      if (!scroller) {
+        el.addEventListener('touchstart', down, { passive: false });
+        el.addEventListener('touchend', up, { passive: false });
+        el.addEventListener('touchcancel', up, { passive: false });
+      }
       el.addEventListener('mousedown', down); el.addEventListener('mouseup', up);
       box.appendChild(el);
     }
@@ -689,7 +707,7 @@
     // Problems show in the pad too, where the player is looking.
     const full = /full/.test(st.conn), down = st.conn === 'offline' || st.conn === 'reconnecting';
     const noMotion = st.perm !== 'granted' && motionInput();
-    const msg = full ? 'Game is full (4 players). Wait for someone to leave.'
+    const msg = full ? `Game is full (${seats} players). Wait for someone to leave.`
       : down ? 'Reconnecting… keep this tab open.'
       : noMotion ? (has('swing') ? 'Motion is off. Tap the pad to swing.' : 'Motion is off. Buttons still work.') : '';
     const b = $('banner');
@@ -716,7 +734,7 @@
   // Status panel, so a failure is visible on the phone.
   setInterval(() => {
     const s = updateLink();
-    $('diagSummary').textContent = s.full ? 'The game already has 4 players.'
+    $('diagSummary').textContent = s.full ? `The game already has ${seats} players.`
       : s.down ? 'Can’t reach the laptop. Is this phone on the same Wi-Fi?'
       : st.conn !== 'connected' ? 'Connecting to the laptop…'
       : s.noMotion ? 'Connected, but motion access is off. Close this tab, reopen the link and tap Allow.'

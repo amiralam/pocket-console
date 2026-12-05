@@ -1,4 +1,4 @@
-// Wisecracks: a comedy writing game for 3-4 phones. There are no right answers.
+// Wisecracks: a comedy writing game for 3-8 phones. There are no right answers.
 // Each round every player gets two prompts on their phone and types the funniest answer they can. Every prompt
 // went to two players, so the answers meet head to head on the laptop, unsigned, and everyone else votes for
 // the one they like best. Votes score, the winner gets a bonus, and taking every vote is a clean sweep.
@@ -17,7 +17,7 @@ import { MAX_ANSWER, MAX_TRICK, TRICK, PTS, pairUp, scoreMatch, needsVote, tally
 const MIN_PLAYERS = 3;
 const ROUNDS = 2; // head-to-head rounds before the Hat Trick
 const T = { intro: 4, write: 90, vote: 20, result: 6.5, scores: 7, trickWrite: 80, trickVote: 40, trickStep: 3.8 };
-const LETTERS = 'ABCD';
+const LETTERS = 'ABCDEFGH'; // one per Hat Trick entry: up to 8 phones
 
 // Prompts are dealt like decks of cards, saved in localStorage, so a reload does not bring them back.
 const DECKS = 'wisecracks.decks';
@@ -25,7 +25,7 @@ const DECKS = 'wisecracks.decks';
 export default {
   config: {
     title: 'Wisecracks',
-    hint: 'Comedy writing for 3-4 phones. Write the funniest answer, then vote.',
+    hint: 'Comedy writing for 3-8 phones. Write the funniest answer, then vote.',
     inputs: [],
     buttons: [{ id: 'start', label: 'START' }],
   },
@@ -209,9 +209,13 @@ export default {
       play.deal();
     }
     function trickVoteLayout() {
+      // With a big group the full entries would push the buttons off the phone, so each label is cut to about
+      // two lines; the laptop shows every entry in full.
+      const cut = trick.entries.length > 4 ? 56 : Infinity;
+      const short = s => (s.length > cut ? s.slice(0, cut - 1).trimEnd() + '…' : s);
       layout({
         title: 'Vote', hint: `Hand out ${TRICK} votes. More than one to the same entry is fine.`, stack: true,
-        buttons: trick.entries.map((id, i) => ({ id: 't:' + i, label: `${LETTERS[i]} · ${trick.hidden.has(id) ? 'hidden by the host' : trick.answers.get(id).map(mask).join(' / ')}` })),
+        buttons: trick.entries.map((id, i) => ({ id: 't:' + i, label: `${LETTERS[i]} · ${trick.hidden.has(id) ? 'hidden by the host' : short(trick.answers.get(id).map(mask).join(' / '))}` })),
       });
     }
     const trickAuthors = () => trick.entries.filter(id => !trick.hidden.has(id));
@@ -353,7 +357,7 @@ export default {
     const A = () => api.accent;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const art = { bg: api.image('bg.webp') };
-    const CAST = ui.PLAYER_COLORS.map(c => ui.castImage(c, 'bust'));
+    const CAST = ui.DRAWN_COLORS.map(c => ui.castImage(c, 'bust')); // the four drawn seats; seats 5-8 have no bust yet
 
     function page() {
       const W = api.W, H = api.H;
@@ -402,11 +406,14 @@ export default {
           ui.avatar(who, cx - ui.measure(who.name, 'heading') / 2 - ar * 0.8, ay, ar, { alpha: ka });
           ui.text(who.name, cx + ar * 0.4, ay, 'heading', { color: ui.deep(who.color), alpha: ka });
         }
-        // the voters' avatars drop in on top of the card
+        // the voters' avatars drop in on top of the card, in its left half, clear of the stamp; with a big group
+        // (up to 6 voters) they overlap a little to fit
         const vs = [...m.votes].filter(([, s]) => s === side).map(([id]) => api.players.get(id)).filter(Boolean);
+        const vr = ar * (vs.length > 3 ? 0.72 : 0.85), vx0 = x + ar * 1.6;
+        const step = vs.length > 1 ? Math.min(ar * 2.4, (w * 0.36 - vr * 2) / (vs.length - 1)) : 0;
         vs.forEach((v, n) => {
           const t = el - 0.2 - n * 0.15; if (t <= 0) return;
-          ui.avatar(v, cx + (n - (vs.length - 1) / 2) * ar * 2.4, y - ar * 0.4 - (1 - ui.ease.back(t / 0.35)) * 14, ar * 0.85);
+          ui.avatar(v, vx0 + n * step, y - ar * 0.4 - (1 - ui.ease.back(t / 0.35)) * 14, vr);
         });
         const pts = res.pts[side], kp = clamp((el - 1) / 0.35, 0, 1);
         if (kp > 0) ui.text(pts ? `+${pts}` : kind === 'vote' ? 'no votes' : '', cx, ay + ar + ui.type('heading') * 0.9, 'hand', { size: ui.type('heading') * 1.1, color: pts ? COLORS.fg : COLORS.dim, alpha: kp });
@@ -423,7 +430,7 @@ export default {
     function drawEntries(el, reveal) {
       const W = api.W, H = api.H, n = trick.entries.length;
       if (!n) return ui.promptCard(trick.prompt, clamp(H * 0.3, 160, 300));
-      const cols = n > 2 ? 2 : n, rows = Math.ceil(n / cols);
+      const cols = n > 4 ? 3 : n > 2 ? 2 : n, rows = Math.ceil(n / cols); // 3 x 3 at most, for up to 8 entries
       const f = ui.promptCard(trick.prompt, clamp(H * 0.12, 64, 140), { role: 'heading' });
       const gap = clamp(W * 0.02, 16, 34), top = f.y + f.h + gap * 1.6, bottom = H - clamp(H * 0.16, 90, 150);
       const w = Math.min((W * 0.86 - gap * (cols - 1)) / cols, 820), h = Math.min((bottom - top - gap * (rows - 1)) / rows, 300);
@@ -439,7 +446,11 @@ export default {
         ui.text(LETTERS[i], x + ar * 1.3, y + ar * 1.3, 'title', { color: A(), weight: 900, size: ar * 1.4 });
         // up to three lines, centred between the letter row and the name line at the bottom
         const lines = trick.hidden.has(id) ? ['Hidden by the host'] : (trick.answers.get(id) || []).map(mask), lh = Math.min(ui.type('heading') * 1.3, (h - ar * 2.2) / TRICK), y0 = y + h / 2 - ar * 0.15 - lh * (lines.length - 1) / 2;
-        lines.forEach((a, j) => ui.text(a, x + w / 2, y0 + lh * j, 'heading', { size: Math.min(ui.type('heading'), lh * 0.72), maxW: w - ar * 5, color: trick.hidden.has(id) ? COLORS.dim : COLORS.fg }));
+        // the text shrinks (to 70% at most) so the longest answer fits the card before it gets cut with an ellipsis
+        const maxW = w - ar * 4.6, base = Math.min(ui.type('heading'), lh * 0.72);
+        const widest = Math.max(1, ...lines.map(a => ui.measure(a, 'heading', { size: base })));
+        const size = base * clamp(maxW / widest, 0.7, 1);
+        lines.forEach((a, j) => ui.text(a, x + w / 2, y0 + lh * j, 'heading', { size, maxW, color: trick.hidden.has(id) ? COLORS.dim : COLORS.fg }));
         ctx.restore();
         if (open) {
           const p = api.players.get(id), got = trick.hidden.has(id) ? 0 : trick.got.get(id) || 0, t = now ? (api.now() - revealAt) : 9;
@@ -456,7 +467,8 @@ export default {
       const tease = round + 1 > ROUNDS ? 'Next: the Hat Trick. Three answers each!' : `Next: round ${round + 1}. Double points!`;
       ui.text(tease, cx, H * 0.15 + ui.type('display') * 0.8, 'hand', { color: COLORS.dim, alpha: t0 });
       const rows = inGame().sort((a, b) => P(b).score - P(a).score);
-      const rw = clamp(W * 0.46, 520, 900), rh = clamp(H * 0.09, 60, 100), gap = rh * 0.25;
+      const rw = clamp(W * 0.46, 520, 900);
+      const rh = Math.min(clamp(H * 0.09, 60, 100), H * 0.58 / (rows.length * 1.25)), gap = rh * 0.25; // up to 8 rows above the hints
       rows.forEach((p, i) => {
         const appear = el - 0.3 - i * 0.12, a = ui.ease.out(appear / 0.4);
         if (appear <= 0) return;

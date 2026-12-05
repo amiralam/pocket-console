@@ -180,18 +180,20 @@ function showJoin(on) {
 }
 addEventListener('resize', () => { if (!$('join').classList.contains('hidden')) joinRect = $('join').getBoundingClientRect(); });
 
-const SLOTS = 4;
+const SEATS = 8; // phones the server seats (MAX_PLAYERS in server.js)
 function renderRoster(fresh) {
   const list = [...players.values()].filter(p => !isLocal(p.id));
   const slots = [];
-  for (let i = 0; i < SLOTS; i++) {
+  // one row of four, and a second row once the first is full, so a small group isn't faced with eight empty seats
+  const shown = Math.min(SEATS, Math.max(4, Math.ceil((list.length + 1) / 4) * 4));
+  for (let i = 0; i < shown; i++) {
     const p = list[i];
     slots.push(p
       ? `<div class="slot${p.id === fresh ? ' in' : ''}" style="--pc:${esc(p.color)}">${avatarHTML(p.color, p.name, 'div')}<div class="nm">${esc(p.name)}</div></div>`
       : `<div class="slot open"><div class="av">+</div><div class="nm">Open</div></div>`);
   }
   $('roster').innerHTML = slots.join('');
-  $('count').textContent = list.length ? `${list.length} of ${SLOTS} joined` : 'Up to 4 phones';
+  $('count').textContent = list.length ? `${list.length} of ${SEATS} joined` : `Up to ${SEATS} phones`;
   if (!$('join').classList.contains('hidden')) joinRect = $('join').getBoundingClientRect();
 }
 

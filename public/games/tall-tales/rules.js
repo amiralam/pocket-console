@@ -84,10 +84,12 @@ export const fooledCount = (choice, pickerIds) => pickerIds.filter(id => !choice
 
 // The rounds of a game: fact rounds and one round about each player who answered a question about themselves,
 // mixed evenly and starting with a fact, then the final. Fewer players means more fact rounds, so a game always
-// has at least `minRounds` rounds before the final.
+// has at least `minRounds` rounds before the final. A big group trades fact rounds for its "about" rounds,
+// down to one fact, so the game stays near `maxRounds` while everyone still gets their round.
 // Returns [{kind: 'fact'} | {kind: 'about', who: playerId} | {kind: 'final'}].
-export function planRounds(aboutIds, minFacts = 3, minRounds = 5) {
-  const facts = Math.max(minFacts, minRounds - aboutIds.length), about = aboutIds.length, plan = [];
+export function planRounds(aboutIds, minFacts = 3, minRounds = 5, maxRounds = 8) {
+  const about = aboutIds.length, plan = [];
+  const facts = Math.max(minRounds - about, Math.min(minFacts, Math.max(1, maxRounds - about)));
   let f = 0, a = 0;
   while (f < facts || a < about) {
     if (a >= about || (f < facts && f / facts <= a / about)) { plan.push({ kind: 'fact' }); f++; }

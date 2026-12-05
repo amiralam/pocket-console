@@ -79,6 +79,13 @@ check('every player who answered gets one round, mixed in among at least 3 facts
   plan4.filter(r => r.kind === 'about').map(r => r.who).join() === 'a,b,c,d' && plan4.filter(r => r.kind === 'fact').length === 3 && plan4[0].kind === 'fact' && plan4.at(-1).kind === 'final', kinds(['a', 'b', 'c', 'd']));
 check('a game always has at least 5 rounds before the final', [0, 1, 2, 3, 4].every(n => planRounds([...'abcd'].slice(0, n)).length - 1 >= 5));
 check('rounds about players are spread out, never three in a row', [1, 2, 3, 4].every(n => !kinds([...'abcd'].slice(0, n)).includes('aaa')));
+const eight = [...'abcdefgh'];
+check('a big group trades fact rounds for its rounds, so the game stays near 8 rounds',
+  [5, 6, 7, 8].map(n => planRounds(eight.slice(0, n)).filter(r => r.kind === 'fact').length).join() === '3,2,1,1'
+  && [5, 6, 7, 8].map(n => planRounds(eight.slice(0, n)).length - 1).join() === '8,8,8,9', [5, 6, 7, 8].map(n => kinds(eight.slice(0, n))).join(' '));
+check('with 8 players everyone still gets a round, the game opens with a fact and ends with the final', (pl => pl.filter(r => r.kind === 'about').map(r => r.who).join('') === 'abcdefgh' && pl[0].kind === 'fact' && pl.at(-1).kind === 'final')(planRounds(eight)));
+c = buildChoices(fact, eight.map((id, k) => [id, ['cat', 'dog', 'eel', 'yak', 'emu', 'owl', 'ant', 'bee'][k]]), rng(4));
+check('eight different lies and the truth make nine choices and no house lie', c.length === 9 && !c.some(x => x.kind === 'house'));
 
 const failed = results.filter(r => !r.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed\n`);

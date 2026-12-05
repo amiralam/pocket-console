@@ -81,10 +81,10 @@ check('a self-claim and a vote for yourself are not accusations', JSON.stringify
   const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
   const { default: game } = await import('../public/games/crossed-wires/game.js');
   const players = new Map(), cards = {}, noop = () => {};
-  let buttons = [];
-  const ui = { COLORS: {}, PLAYER_COLORS: [], castImage: noop, hit: (rs, pt) => rs.find(r => pt && pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) };
-  const api = { players, now: () => 0, W: 1440, H: 900, accent: '#000', ctx: {}, audio: { tone: noop, noise: noop, chord: noop }, ui,
-    card: (id, c) => { cards[id] = c; }, feedback: noop, score: noop, setConfig: c => { buttons = (c.buttons || []).map(b => b.id); },
+  let buttons = [], config = {}, t = 0;
+  const ui = { COLORS: {}, PLAYER_COLORS: [], DRAWN_COLORS: [], castImage: noop, hit: (rs, pt) => rs.find(r => pt && pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) };
+  const api = { players, now: () => t, W: 1440, H: 900, accent: '#000', ctx: {}, audio: { tone: noop, noise: noop, chord: noop }, ui,
+    card: (id, c) => { cards[id] = c; }, feedback: noop, score: noop, setConfig: c => { config = c; buttons = (c.buttons || []).map(b => b.id); },
     sound: () => ({ play: () => false }), music: noop, musicLevel: noop, image: noop, showJoin: noop, toast: noop };
   const join = id => { const p = { id, name: id, color: '#000' }; players.set(id, p); return p; };
   const g = game.create(api);
@@ -127,6 +127,22 @@ check('a self-claim and a vote for yourself are not accusations', JSON.stringify
   g.hits.push({ id: g.cur.odd, x: 0, y: 0, w: 2000, h: 2000 }); // the odd answer's card, as if drawn
   g.onInput({ id: 'local' }, { t: 'aim', x: 0, y: 0 }); g.onInput({ id: 'local' }, { t: 'swing' });
   check('a re-score after a hide also reaches a player who has left since', g.cur.res.kind === 'void' && g.scoreOf(catcher) === had - PTS.catch * g.cur.mult, `${had} -> ${g.scoreOf(catcher)}`);
+
+  // a full room of 8: everyone is dealt in, the talk runs longer, and the vote fits on a phone in two columns
+  {
+    const eight = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    for (const id of eight) if (!players.has(id)) join(id);
+    until('final'); tap('a', 'start'); until('write');
+    check('all 8 phones are dealt into the round', g.cur.ids.length === 8, String(g.cur.ids.length));
+    for (const id of eight) send(id, { t: 'text', text: 'hi ' + id });
+    until('discuss'); t = 99; g.update(0, t);
+    check('with 8 players the talk lasts 100 s, not 60', g.phase === 'discuss', g.phase);
+    t = 101; g.update(0, t);
+    check('and then the vote starts', g.phase === 'vote', g.phase);
+    check('the 8-player vote has every name and IT WAS ME!, laid out in columns', buttons.length === 9 && config.stack === false, `${buttons.length} ${config.stack}`);
+    t = 0;
+    for (const id of ['e', 'f', 'g', 'h']) leave(id);
+  }
 
   // too few players left: back to the lobby, and the secret question cards are cleared
   while (players.size > 2) leave([...players.keys()][0]);

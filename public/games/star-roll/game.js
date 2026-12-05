@@ -46,7 +46,7 @@ export default {
     }
     function start() {
       for (const p of api.players.values()) { Object.assign(ball(p), { score: 0, vx: 0, vy: 0 }); api.score(p.id, 0); }
-      stars.length = 0; for (let i = 0; i < 6; i++) spawnStar();
+      stars.length = 0; for (let i = 0; i < Math.max(6, api.players.size + 2); i++) spawnStar(); // more marbles, more stars
       state = 'play'; stateT = api.now(); api.showJoin(false);
       snd.go.play({ vol: 0.55 }) || audio.tone(660, 0.2, 'square', 0.1);
     }

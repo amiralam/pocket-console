@@ -55,6 +55,7 @@ export default {
     api.showJoin(true);
 
     const vp = () => ({ x: W() / 2, y: H() * 0.42 });
+    const crowd = () => 1 + Math.max(0, api.players.size - 4) * 0.12; // 1 up to 4 players, 1.6 at 9
 
     // ---------- art ----------
     // Every image has a code-drawn fallback, so a missing file never breaks the game.
@@ -65,7 +66,8 @@ export default {
     const BODY = { orb: { cx: 0.498, cy: 0.5, r: 0.4865 }, gold: { cx: 0.482, cy: 0.532, r: 0.457 }, bomb: { cx: 0.4854, cy: 0.6221, r: 0.374 } };
     const FUSE = { x: 0.745, y: 0.075 };   // the lit tip of the bomb's fuse
     // Paints for the plain balls. They mean nothing, so they stay clear of the player colors' hues.
-    const PAINTS = ['#e9876b', '#3f8f8c', '#9b6a8f', '#7fb2d0', '#d98aa0', '#9d92c9', '#8cc7a8'];
+    // (no rose or teal: rose is seat 5, and teal sat too close to the seat colors.)
+    const PAINTS = ['#e9876b', '#c7b28a', '#9b6a8f', '#7fb2d0', '#b9a7d6', '#9d92c9', '#8cc7a8'];
     const paintOf = o => PAINTS[Math.floor((o.hue - 170) / 120 * PAINTS.length) % PAINTS.length] || PAINTS[0];
     // The ball sprite: the plain ball takes its paint (multiplied into the light gouache, so its ink lines stay), made once per paint.
     function ballSprite(kind, paint) {
@@ -324,7 +326,8 @@ export default {
           if (spawnT <= 0) {
             spawnOrb();
             if (Math.random() < 0.15 + prog * 0.35) spawnOrb();
-            spawnT = 1.15 - prog * 0.65;
+            // a bigger crowd shares the same street, so balls come a little faster past four players
+            spawnT = (1.15 - prog * 0.65) / crowd();
           }
           if (el >= ROUND_SECONDS) { setState('results'); sfx.end(); }
         }

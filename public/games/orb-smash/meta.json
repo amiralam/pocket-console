@@ -4,6 +4,6 @@
   "tagline": "Point, flick, smash. Leave the bombs alone.",
   "controls": ["Point", "Swing"],
   "accent": "#3f4e8c",
-  "players": "1-4",
+  "players": "1-8",
   "order": 1
 }

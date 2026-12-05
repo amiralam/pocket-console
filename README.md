@@ -1,7 +1,7 @@
 # Pocket Console
 
-Your laptop is the console. Your iPhones are motion controllers. No app install needed.
-Games: **Orb Smash** (point and swing), **Star Roll** (tilt and button), **Blend In** (party bluffing game for 3-4 phones), **Tall Tales** (bluffing trivia for 2-4 phones: type a fake answer, then spot the true one; some facts are about the players, and the final asks for one lie that fits two facts), **Wisecracks** (comedy writing for 3-4 phones: two funny answers go head to head and the others vote; it ends with the Hat Trick, three answers each) and **Crossed Wires** (for 3-4 phones: everyone answers the same question except one player, who got a slightly different one without knowing it; compare answers and vote out whose wires are crossed).
+Your laptop is the console. Your iPhones are motion controllers, up to 8 at once. No app install needed.
+Games: **Orb Smash** (point and swing), **Star Roll** (tilt and button), **Blend In** (party bluffing game for 3-8 phones), **Tall Tales** (bluffing trivia for 2-8 phones: type a fake answer, then spot the true one; some facts are about the players, and the final asks for one lie that fits two facts), **Wisecracks** (comedy writing for 3-8 phones: two funny answers go head to head and the others vote; it ends with the Hat Trick, three answers each) and **Crossed Wires** (for 3-8 phones: everyone answers the same question except one player, who got a slightly different one without knowing it; compare answers and vote out whose wires are crossed).
 
 ## Run
 

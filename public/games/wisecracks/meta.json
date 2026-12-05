@@ -1,9 +1,9 @@
 {
   "name": "Wisecracks",
-  "description": "No right answers, only funny ones. Write the best comeback to a prompt on your phone; two answers go head to head and everyone else votes. Ends with the Hat Trick: three answers each. 3-4 players.",
+  "description": "No right answers, only funny ones. Write the best comeback to a prompt on your phone; two answers go head to head and everyone else votes. Ends with the Hat Trick: three answers each. 3-8 players.",
   "tagline": "Write it funny. Win the vote.",
   "controls": ["Type", "Vote"],
   "accent": "#b4532a",
-  "players": "3-4",
+  "players": "3-8",
   "order": 5
 }

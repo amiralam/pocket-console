@@ -4,6 +4,6 @@
   "tagline": "Tilt to roll. Grab the most stars.",
   "controls": ["Tilt", "Tap"],
   "accent": "#2b7a78",
-  "players": "1-4",
+  "players": "1-8",
   "order": 2
 }

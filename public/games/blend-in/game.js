@@ -1,4 +1,4 @@
-// Blend In: a party bluffing game for 3-4 phones.
+// Blend In: a party bluffing game for 3-8 phones.
 // Every phone gets the same secret prompt, except one: the Faker sees only the round type and must blend in.
 // Everyone answers on their phone at once, the laptop reveals the answers and the prompt, the room argues,
 // then everyone votes. The Faker survives a round by not being the top vote, and escapes by surviving 3.
@@ -9,6 +9,7 @@ import { drawSaved, shuffle } from '../../console/deck.js';
 
 const T = { brief: 7, discuss: 60, vote: 25, verdict: 7, caseover: 8 };
 const ROUNDS_PER_CASE = 3;
+const discussTime = n => T.discuss + 6 * Math.max(0, n - 4); // more people need more time to argue
 const PTS = { survive: 300, escape: 1000, catch: 200 };
 
 // Round types. Each says how players answer on the phone and how answers show on the laptop.
@@ -38,7 +39,7 @@ const DECKS = 'blend-in.decks';
 export default {
   config: {
     title: 'Blend In',
-    hint: 'Party bluffing game for 3-4 phones. Keep your screen to yourself.',
+    hint: 'Party bluffing game for 3-8 phones. Keep your screen to yourself.',
     inputs: [],
     buttons: [{ id: 'start', label: 'START' }],
   },
@@ -145,7 +146,7 @@ export default {
     function startDiscuss() {
       // Dial answers lock to the last value; shake answers become a 0-10 level.
       if (type === 'shake') for (const p of inGame()) answers.set(p.id, Math.min(10, Math.round((p.game.shakeSum || 0) / 2)));
-      go('discuss', T.discuss);
+      go('discuss', discussTime(inGame().length));
       layout({ title: 'Discuss', hint: 'Compare answers on the laptop. Who does not fit?', buttons: [{ id: 'ready', label: 'READY TO VOTE' }] });
       snd.discuss.play({ vol: 0.8 }) || [0, 3, 7].forEach((s, i) => audio.tone(523 * 2 ** (s / 12), 0.25, 'triangle', 0.18, null, i * 0.09));
     }
@@ -264,8 +265,9 @@ export default {
     const A = () => api.accent;
     // Every image has a code-drawn fallback, so a missing file never breaks the game.
     const art = { bg: api.image('bg.webp'), faker: api.image('faker.webp'), glass: api.image('magnifier.webp') };
-    // The lobby's lineup: the cast's four suspects with the Faker, in his fake nose and glasses, squeezed into the middle.
-    const LINEUP = [...ui.PLAYER_COLORS.slice(0, 2).map(c => ui.castImage(c, 'bust')), art.faker, ...ui.PLAYER_COLORS.slice(2).map(c => ui.castImage(c, 'bust'))];
+    // The lobby's lineup: the cast's four drawn suspects with the Faker, in his fake nose and glasses, squeezed into the middle.
+    const SUSPECTS = ui.DRAWN_COLORS.slice(0, 4).map(c => ui.castImage(c, 'bust'));
+    const LINEUP = [...SUSPECTS.slice(0, 2), art.faker, ...SUSPECTS.slice(2)].filter(Boolean);
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     function header() {
       const label = `Case ${caseNo} of ${caseNo + fakerQueue.length}  ·  Round ${round} of ${ROUNDS_PER_CASE}`;
@@ -307,7 +309,8 @@ export default {
           const target = api.players.get(a);
           ui.text('picked', x + w / 2, cy - h * 0.13, 'caption', { color: COLORS.dim });
           if (target) ui.avatar(target, x + w / 2, cy + h * 0.02, ar * 0.9);
-          ui.text(nameOf(a), x + w / 2, cy + h * 0.02 + ar * 0.9 + ui.type('heading') * 0.6, 'heading', { color: target ? ui.deep(target.color) : COLORS.fg, maxW: w - 24 });
+          const hs = Math.min(ui.type('heading'), h * 0.15); // shorter cards (two rows) get a smaller name, so it stays inside
+          ui.text(nameOf(a), x + w / 2, cy + h * 0.02 + ar * 0.9 + hs * 0.6, 'heading', { size: hs, color: target ? ui.deep(target.color) : COLORS.fg, maxW: w - 24 });
         } else {
           ui.text(String(a), x + w / 2, cy - h * 0.03, 'display', { size: clamp(h * 0.26, 54, 104) });
           const bw = w - 40, by = y + h - clamp(h * 0.12, 26, 44);
@@ -335,12 +338,26 @@ export default {
         ctx.restore();
       }
     }
+    // The answer cards: one row for up to 4 players, two shorter rows for 5-8.
+    const crowded = () => inGame().length > 4;
     function answerRow(t, extra) {
       const list = inGame(), g = ui.gutter, gap = clamp(api.W * 0.018, 14, 32);
-      const w = Math.min(api.W * 0.22, (api.W - g * 2 - gap * (list.length - 1)) / list.length), h = clamp(api.H * 0.32, 210, 360);
-      const y = api.H * 0.35, x0 = api.W / 2 - (list.length * w + (list.length - 1) * gap) / 2;
-      list.forEach((p, i) => answerCard(p, x0 + i * (w + gap), y, w, h, extra?.(p, i) || {}));
-      return { y, h };
+      const rows = list.length > 4 ? [list.slice(0, Math.ceil(list.length / 2)), list.slice(Math.ceil(list.length / 2))] : [list];
+      const cols = rows[0].length;
+      const w = Math.min(api.W * 0.22, (api.W - g * 2 - gap * (cols - 1)) / cols);
+      const h = rows.length > 1 ? clamp(api.H * 0.19, 150, 230) : clamp(api.H * 0.32, 210, 360);
+      const rowGap = clamp(api.H * 0.045, 34, 54); // room for the vote discs under the first row
+      const y = rows.length > 1 ? api.H * 0.305 : api.H * 0.35;
+      rows.forEach((row, r) => {
+        const x0 = api.W / 2 - (row.length * w + (row.length - 1) * gap) / 2, yy = y + r * (h + rowGap);
+        row.forEach((p, i) => answerCard(p, x0 + i * (w + gap), yy, w, h, extra?.(p, list.indexOf(p)) || {}));
+      });
+      return { y, h: rows.length * h + (rows.length - 1) * rowGap };
+    }
+    // The middle of the gap between the two rows of cards (and the vote discs under them) and the player strip.
+    function band(row) {
+      const stripTop = api.H - ui.gutter * 0.6 - clamp(api.H * 0.07, 52, 76) - ui.lift;
+      return (row.y + row.h + clamp(api.H * 0.035, 20, 30) + stripTop) / 2;
     }
     function promptBlock() {
       ui.text('The prompt was', api.W / 2, api.H * 0.145, 'caption', { color: A(), shadow: true });
@@ -432,7 +449,7 @@ export default {
         } else if (phase === 'discuss' || phase === 'vote') {
           promptBlock();
           const row = answerRow(t);
-          const below = row.y + row.h + clamp(H * 0.08, 48, 90);
+          const below = crowded() ? band(row) : row.y + row.h + clamp(H * 0.08, 48, 90);
           if (phase === 'discuss') {
             ui.text('Who faked it? Make them explain their answer.', cx, below, 'heading');
             strip({ badge: p => ready.has(p.id) });
@@ -457,12 +474,17 @@ export default {
           if (el > stampAt + 0.3) {
             const a = ui.ease.out((el - stampAt - 0.3) / 0.4), y = row.y + row.h + clamp(H * 0.1, 56, 110);
             const label = roundResult.caught ? 'CAUGHT' : 'GOT AWAY', bh = clamp(H * 0.055, 40, 60), bw = ui.measure(label, 'label', { weight: 900 }) + bh * 1.2;
+            // with two rows of cards there is room for one line: the badge sits to the left of the result
+            const one = crowded(), room = W * 0.86 - bw - bh * 0.4;
+            const role = one && ui.measure(roundResult.text, 'heading') <= room ? 'heading' : 'body', tw = one ? Math.min(ui.measure(roundResult.text, role, { weight: 700 }), room) : 0;
+            const by = one ? band(row) - bh / 2 : y - bh * 1.35, bx = one ? cx - (bw + bh * 0.4 + tw) / 2 : cx - bw / 2;
             ctx.save(); ctx.globalAlpha = a;
-            ctx.beginPath(); ctx.roundRect(cx - bw / 2, y - bh * 1.35, bw, bh, bh / 2);
+            ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2);
             if (roundResult.caught) { ctx.fillStyle = COLORS.fg; ctx.fill(); } else { ctx.lineWidth = 3; ctx.strokeStyle = A(); ctx.stroke(); }
             ctx.restore();
-            ui.text(label, cx, y - bh * 0.85, 'label', { weight: 900, color: roundResult.caught ? COLORS.bg : A(), alpha: a });
-            ui.text(roundResult.text, cx, y + bh * 0.25, 'heading', { wrap: true, maxW: W * 0.8, alpha: a });
+            ui.text(label, bx + bw / 2, by + bh / 2, 'label', { weight: 900, color: roundResult.caught ? COLORS.bg : A(), alpha: a });
+            if (one) ui.text(roundResult.text, bx + bw + bh * 0.4, by + bh / 2, role, { align: 'left', weight: 700, maxW: tw + 2, alpha: a, shadow: true });
+            else ui.text(roundResult.text, cx, y + bh * 0.25, 'heading', { wrap: true, maxW: W * 0.8, alpha: a });
           }
           strip();
         } else if (phase === 'caseover') {

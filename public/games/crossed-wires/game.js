@@ -1,4 +1,4 @@
-// Crossed Wires: a party game for 3-4 phones about one slightly different question.
+// Crossed Wires: a party game for 3-8 phones about one slightly different question.
 // Every round each phone gets the same question, except one player's, which is a little different. Nobody is
 // told who that is, not even the player with the odd question: they answer honestly like everyone else.
 // The answers go up on the laptop with names, the room talks it over (without reading questions out), and
@@ -20,7 +20,7 @@ const DECKS = 'crossed-wires.decks'; // question pairs are dealt like a deck, sa
 export default {
   config: {
     title: 'Crossed Wires',
-    hint: 'Same question for everyone. Almost. 3-4 phones.',
+    hint: 'Same question for everyone. Almost. 3-8 phones.',
     inputs: [],
     buttons: [{ id: 'start', label: 'START' }],
   },
@@ -167,7 +167,8 @@ export default {
 
     function startDiscuss() {
       cur.shown = cur.order.length;
-      go('discuss', T.discuss);
+      // a bigger room needs longer to argue: 10 s more per player over four (READY TO VOTE still ends it early)
+      go('discuss', T.discuss + 10 * Math.max(0, cur.ids.length - 4));
       layout({ title: 'Talk it over', hint: 'Don\'t read your question out. Tap READY to vote early.', buttons: [{ id: 'ready', label: 'READY TO VOTE' }] });
       play.go();
     }
@@ -175,7 +176,8 @@ export default {
     function startVote() {
       go('vote', T.vote);
       layout({
-        title: 'Vote', hint: '', choice: true, stack: true,
+        // one name per row for a small group; past four, two columns so the list fits on the phone without scrolling
+        title: 'Vote', hint: '', choice: true, stack: cur.ids.length <= 4,
         // everyone dealt in, even a phone that just dropped: it may be back by the unmask
         buttons: [...cur.ids.map(id => ({ id: 'v:' + id, label: nameOf(id) })), { id: 'claim', label: 'IT WAS ME!' }],
       });
@@ -302,7 +304,7 @@ export default {
     const accent = () => api.accent;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const art = { bg: api.image('bg.webp') };
-    const CAST = ui.PLAYER_COLORS.map(c => ui.castImage(c, 'bust'));
+    const CAST = (ui.DRAWN_COLORS || ui.PLAYER_COLORS.slice(0, 4)).map(c => ui.castImage(c, 'bust')); // seats with a drawn character
 
     function page() {
       const W = api.W, H = api.H;
@@ -327,14 +329,17 @@ export default {
     function drawAnswers(el, top) {
       const W = api.W, H = api.H, ids = cur.order, n = ids.length;
       if (!n) return;
-      const cols = n > 3 ? 2 : n, rows = Math.ceil(n / cols), unmask = phase === 'unmask', sinceStamp = el - T.stampAt;
+      // at most two rows: 3 in a row, 4 as 2+2, 5-6 as 3+3, 7-8 as 4+4
+      const cols = n <= 3 ? n : n === 4 ? 2 : Math.ceil(n / 2), rows = Math.ceil(n / cols), narrow = n > 4, unmask = phase === 'unmask', sinceStamp = el - T.stampAt;
       // in the unmask the rows sit further apart: points go under each card, voters' avatars drop onto the next
       const gap = clamp(W * 0.025, 18, 40), rowGap = unmask && rows > 1 ? clamp(H * 0.09, 56, 96) : gap, bottom = H - clamp(H * 0.17, 100, 160);
-      const w = Math.min((W * 0.88 - gap * (cols - 1)) / cols, cols === 2 ? 640 : 520);
+      const w = Math.min((W * 0.88 - gap * (cols - 1)) / cols, cols === 2 ? 640 : 520), last = n - (rows - 1) * cols;
       const h = Math.min((bottom - top - rowGap * (rows - 1)) / rows, 250), ar = clamp(h * 0.13, 16, 30);
       const x0 = W / 2 - (cols * w + (cols - 1) * gap) / 2;
       ids.forEach((id, i) => {
-        const x = x0 + (i % cols) * (w + gap), y = top + Math.floor(i / cols) * (h + rowGap), cx = x + w / 2;
+        // a short last row (5 or 7 answers) sits centred under the full one
+        const row = Math.floor(i / cols), shift = row === rows - 1 ? (cols - last) * (w + gap) / 2 : 0;
+        const x = x0 + shift + (i % cols) * (w + gap), y = top + Math.floor(i / cols) * (h + rowGap), cx = x + w / 2;
         const up = phase !== 'reveal' || i < cur.shown, k = phase === 'reveal' ? ui.ease.back((api.now() - revealAt + (i < cur.shown - 1 ? 9 : 0)) / 0.4) : 1;
         if (!up) { ctx.save(); ctx.globalAlpha = 0.35; ui.panel(x, y, w, h, { r: h * 0.12 }); ctx.restore(); return; }
         const odd = unmask && id === cur.odd && sinceStamp > 0, a = answerOf(id);
@@ -347,14 +352,19 @@ export default {
         const text = a || (cur.hidden.has(id) ? 'Hidden by the host' : 'No answer'), big = Math.min(ui.type('title'), h * 0.2);
         const ty = odd ? -h * 0.02 : h * 0.08, fit = ui.lines(mask(text), 'title', w - 50, { size: big }) > 2 ? big * 0.75 : big;
         ui.text(a ? mask(a) : text, 0, ty, 'title', { size: fit, wrap: true, maxW: w - 50, lh: 1.1, color: a ? COLORS.fg : COLORS.dim });
-        if (odd) ui.text(`Their question: ${cur.pair.odd}`, 0, h / 2 - ar * 1.1, 'caption', { upper: false, color: accent(), maxW: w - 30, alpha: clamp(sinceStamp / 0.4, 0, 1) });
+        if (odd) {
+          // a narrow card (5+ answers) wraps their question onto two lines at the bottom
+          const q = `Their question: ${cur.pair.odd}`, two = narrow && ui.lines(q, 'caption', w - 30, { upper: false }) > 1, cs = ui.type('caption');
+          ui.text(q, 0, h / 2 - ar * 1.1 - (two ? cs * 0.6 : 0), 'caption', { upper: false, color: accent(), maxW: w - 30, wrap: two, lh: 1.15, alpha: clamp(sinceStamp / 0.4, 0, 1) });
+        }
         ctx.restore();
         if (!unmask) return;
         // the voters' avatars drop in on top of the card they accused; a self-claim shows under the claimer's card
         const vs = [...cur.votes].filter(([v, t]) => t === id && v !== id).map(([v]) => api.players.get(v)).filter(Boolean);
+        const step = Math.min(ar * 2.3, (w - ar * 2) / Math.max(1, vs.length - 1)); // a crowd of accusers overlaps to stay on the card
         vs.forEach((v, j) => {
           const t = el - 0.6 - j * 0.2; if (t <= 0) return;
-          ui.avatar(v, cx + (j - (vs.length - 1) / 2) * ar * 2.3, y - ar * 0.3 - (1 - ui.ease.back(t / 0.35)) * 14, ar * 0.8);
+          ui.avatar(v, cx + (j - (vs.length - 1) / 2) * step, y - ar * 0.3 - (1 - ui.ease.back(t / 0.35)) * 14, ar * 0.8);
         });
         const claimed = cur.votes.get(id) === ME;
         const below = y + h + clamp(H * 0.022, 12, 22);
@@ -362,7 +372,9 @@ export default {
           const pts = cur.paid.get(id) || 0;
           ui.text(`${claimed ? '"It was me!"  ' : ''}${pts ? `+${pts}` : ''}`, cx, below, 'hand', { size: ui.type('heading'), color: pts ? COLORS.fg : COLORS.dim, alpha: clamp((sinceStamp - 0.6) / 0.3, 0, 1) });
         } else if (claimed && el > 0.8) ui.text('"It was me!"', cx, below, 'hand', { size: ui.type('heading'), color: COLORS.dim });
-        if (odd && cur.res) ui.stamp(cur.res.kind === 'void' ? 'VOID' : cur.res.kind === 'caught' ? 'CAUGHT' : 'GOT AWAY', cx + w * 0.3, y + h * 0.08, sinceStamp / 0.3, { solid: cur.res.kind === 'caught', accent: accent(), h: clamp(H * 0.065, 42, 74) });
+        // on a wide card the stamp sits top right; on a narrow one that is where the accusers' avatars are, so it lands across the answer
+        if (odd && cur.res) ui.stamp(cur.res.kind === 'void' ? 'VOID' : cur.res.kind === 'caught' ? 'CAUGHT' : 'GOT AWAY', narrow ? cx : cx + w * 0.3, narrow ? y + h * 0.5 : y + h * 0.08, sinceStamp / 0.3,
+          { solid: cur.res.kind === 'caught', accent: accent(), h: narrow ? Math.min(clamp(H * 0.065, 42, 74), h * 0.34) : clamp(H * 0.065, 42, 74) });
       });
     }
 
@@ -381,7 +393,9 @@ export default {
       const tease = round + 1 >= ROUNDS ? 'Next: the final round. Double points!' : `Next: round ${round + 1} of ${ROUNDS}`;
       ui.text(tease, cx, H * 0.15 + ui.type('display') * 0.8, 'hand', { color: COLORS.dim, alpha: t0 });
       const rows = inGame().sort((a, b) => statsOf(b.id).score - statsOf(a.id).score);
-      const rw = clamp(W * 0.46, 520, 900), rh = clamp(H * 0.09, 60, 100), gap = rh * 0.25;
+      // rows shrink so a full room (8) fits between the title and the bottom hint
+      const fit = (H * 0.6) / (rows.length + 0.25 * Math.max(0, rows.length - 1));
+      const rw = clamp(W * 0.46, 520, 900), rh = Math.min(clamp(H * 0.09, 60, 100), Math.max(36, fit)), gap = rh * 0.25;
       rows.forEach((p, i) => {
         const appear = el - 0.3 - i * 0.12, a = ui.ease.out(appear / 0.4);
         if (appear <= 0) return;

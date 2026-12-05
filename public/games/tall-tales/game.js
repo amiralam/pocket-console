@@ -1,4 +1,4 @@
-// Tall Tales: a bluffing trivia game for 2-4 phones.
+// Tall Tales: a bluffing trivia game for 2-8 phones.
 // Each round shows a strange but true fact with one word missing. Everyone types a fake answer on their
 // phone, then picks the real one from the list of lies (plus a couple of house lies). Finding the truth
 // scores, and so does every friend your lie fooled.
@@ -25,7 +25,7 @@ const nextAbout = () => { const q = drawSaved(DECKS, 'about', ABOUT.map(a => a.q
 export default {
   config: {
     title: 'Tall Tales',
-    hint: 'Bluffing trivia for 2-4 phones. Write a fake answer, then spot the real one.',
+    hint: 'Bluffing trivia for 2-8 phones. Write a fake answer, then spot the real one.',
     inputs: [],
     buttons: [{ id: 'start', label: 'START' }],
   },
@@ -100,7 +100,8 @@ export default {
         return { title: kind() === 'final' ? 'One lie for both blanks' : 'Fill in the blank', text, sub };
       }
       if (phase === 'choose') {
-        const mine = choices.find(c => c.authors.includes(me));
+        // with a big group the answer list needs the whole phone, so the reminder card stays away
+        const mine = choices.length <= 6 && choices.find(c => c.authors.includes(me));
         return mine ? { title: 'Your lie', text: upper(mine.text), sub: 'You cannot pick your own lie.' } : null;
       }
       return null;
@@ -271,7 +272,7 @@ export default {
     const A = () => api.accent;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const art = { bg: api.image('bg.webp') };
-    const CAST = ui.PLAYER_COLORS.map(c => ui.castImage(c, 'bust'));
+    const CAST = ui.DRAWN_COLORS.map(c => ui.castImage(c, 'bust')); // only the first seats have a drawn bust
 
     function page() {
       const W = api.W, H = api.H;
@@ -303,19 +304,25 @@ export default {
       return { y, h };
     }
 
-    function strip(o = {}) { ui.playerStrip(inGame(), { score: p => P(p).score, ...o }); }
+    function strip(o = {}) { return ui.playerStrip(inGame(), { score: p => P(p).score, ...o }); }
 
-    // The answers as paper tiles, two per row. o(i) can return {dim, picked: [players]}.
-    function answerGrid(top, o = () => ({})) {
-      const W = api.W, cols = choices.length > 3 ? 2 : 1, rows = Math.ceil(choices.length / cols);
-      const gap = clamp(W * 0.015, 12, 28), w = Math.min(W * (cols === 2 ? 0.36 : 0.5), 720), h = clamp(api.H * 0.085, 56, 96);
-      const x0 = W / 2 - (cols * w + (cols - 1) * gap) / 2;
+    // The answers as paper tiles: one column for a few, two per row, three per row for a big group.
+    // Tiles shrink to end above `bottom`. o(i) can return {dim, picked: [players]}.
+    function answerGrid(top, bottom, o = () => ({})) {
+      const W = api.W, n = choices.length, cols = n > 6 ? 3 : n > 3 ? 2 : 1, rows = Math.ceil(n / cols);
+      const gap = clamp(W * 0.015, 12, 28), w = Math.min(W * [0.5, 0.36, 0.28][cols - 1], [720, 720, 560][cols - 1]);
+      const h = Math.max(44, Math.min(clamp(api.H * 0.085, 56, 96), (bottom - top) / rows - gap * 0.9));
       choices.forEach((c, i) => {
         const col = i % cols, row = Math.floor(i / cols), y = top + row * (h + gap * 0.9);
-        const alone = cols === 2 && i === choices.length - 1 && col === 0, x = alone ? W / 2 - w / 2 : x0 + col * (w + gap); // an odd last tile sits centered
+        const inRow = row === rows - 1 ? n - row * cols : cols; // a short last row sits centered
+        const x = W / 2 - (inRow * w + (inRow - 1) * gap) / 2 + col * (w + gap);
         const s = o(i) || {};
         ui.panel(x, y, w, h, { r: h * 0.3, alpha: s.dim ? 0.45 : 1 });
-        ui.text(upper(c.text), x + w / 2, y + h / 2, 'heading', { size: Math.min(ui.type('heading'), h * 0.4), maxW: w - h * 0.6, alpha: s.dim ? 0.5 : 1 });
+        // a long lie shrinks a little, then takes two lines, rather than lose its end
+        const text = upper(c.text), maxW = w - h * 0.6, big = Math.min(ui.type('heading'), h * 0.4);
+        const fit = Math.max(big * 0.75, Math.min(big, big * maxW / ui.measure(text, 'heading', { size: big })));
+        const two = ui.measure(text, 'heading', { size: fit }) > maxW, size = two ? Math.min(fit, h * 0.32) : fit;
+        ui.text(text, x + w / 2, y + h / 2, 'heading', { size, maxW, wrap: two, lh: 1.05, alpha: s.dim ? 0.5 : 1 });
       });
       return { bottom: top + rows * (h + gap * 0.9) };
     }
@@ -371,7 +378,8 @@ export default {
         ui.text(line, cx, vy, 'heading', { alpha: a, wrap: true, maxW: W * 0.8 });
         if (!truth && c.kind === 'lie') {
           const authors = c.authors.map(id => api.players.get(id)).filter(Boolean);
-          authors.forEach((p, n) => ui.avatar(p, cx + (n - (authors.length - 1) / 2) * ar * 2.6, vy + ui.type('heading') * 1.4, ar * 0.8, { alpha: a }));
+          const ly = vy + ui.type('heading') * (0.6 * (ui.lines(line, 'heading', W * 0.8) - 1) + 1.4); // below a wrapped line too
+          authors.forEach((p, n) => ui.avatar(p, cx + (n - (authors.length - 1) / 2) * ar * 2.6, ly, ar * 0.8, { alpha: a }));
         }
       }
     }
@@ -385,7 +393,8 @@ export default {
       const tease = next?.kind === 'final' ? 'Next: the Tallest Tale. Double points!' : next?.kind === 'about' ? `Next round is all about ${nameOf(next.who)}` : '';
       if (tease) ui.text(tease, cx, H * 0.15 + ui.type('display') * 0.8, 'hand', { color: COLORS.dim, alpha: t0 });
       const rows = inGame().sort((a, b) => P(b).score - P(a).score);
-      const rw = clamp(W * 0.46, 520, 900), rh = clamp(H * 0.09, 60, 100), gap = rh * 0.25;
+      // rows shrink so a big group still ends above the hints
+      const rw = clamp(W * 0.46, 520, 900), rh = Math.min(clamp(H * 0.09, 60, 100), Math.max(36, H * 0.6 / (rows.length + 0.25 * (rows.length - 1)))), gap = rh * 0.25;
       rows.forEach((p, i) => {
         const appear = el - 0.3 - i * 0.12, a = ui.ease.out(appear / 0.4);
         if (appear <= 0) return;
@@ -452,7 +461,7 @@ export default {
             let x = ui.safe.cx - (ws.reduce((a, b) => a + b, 0) - overlap * (ws.length - 1)) / 2;
             CAST.forEach((img, i) => {
               const k = ui.ease.out((el - i * 0.1) / 0.6), bob = ui.reducedMotion ? 0 : Math.sin(t * 1.5 + i * 1.7) * mh * 0.015;
-              ui.sprite(img, x + ws[i] / 2, top + mh / 2 + bob + (1 - k) * 30, ws[i], { alpha: k, rot: (i - 1.5) * 0.03 });
+              ui.sprite(img, x + ws[i] / 2, top + mh / 2 + bob + (1 - k) * 30, ws[i], { alpha: k, rot: (i - (CAST.length - 1) / 2) * 0.03 });
               x += ws[i] - overlap;
             });
           }
@@ -507,8 +516,8 @@ export default {
           ui.timer(phaseLen - el, phaseLen, { accent: A(), warnAt: 8 });
           const f = factCard(clamp(H * 0.13, 70, 150), { role: 'heading' });
           ui.text('Which one is true? Pick it on your phone.', cx, f.y + f.h + clamp(H * 0.05, 28, 56), 'label', { color: A(), shadow: true });
-          answerGrid(f.y + f.h + clamp(H * 0.09, 52, 100));
-          strip({ badge: p => picks.has(p.id), dim: p => p.id !== subject() && !picks.has(p.id) });
+          const s = strip({ badge: p => picks.has(p.id), dim: p => p.id !== subject() && !picks.has(p.id) });
+          answerGrid(f.y + f.h + clamp(H * 0.09, 52, 100), (s?.y ?? H) - ui.gutter * 0.5);
         } else if (phase === 'reveal') {
           drawStep(t);
           strip();
